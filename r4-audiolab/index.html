@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>R4 AudioLab - Audio Measurement & Amplifier Testing Lab | R4Acoustics</title>
+  <meta name="description" content="Professional browser-based audio measurement & amplifier testing laboratory tool by R4Acoustics. Real-time Oscilloscope, FFT Analyzer, THD Analysis, Frequency Response & Output Power Calculator.">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div id="app">
+    <!-- Sidebar Navigation -->
+    <aside class="sidebar">
+      <div class="brand-header">
+        <svg class="brand-logo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M2 12h3l3-9 4 18 4-12 3 6h3"/>
+        </svg>
+        <div class="brand-text">
+          <h1>R4 AudioLab</h1>
+          <div class="subtitle">by R4Acoustics</div>
+        </div>
+      </div>
+
+      <nav class="nav-menu">
+        <div class="nav-group-title">Overview</div>
+        <a class="nav-item active" data-view="dashboard">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+          Dashboard
+        </a>
+
+        <div class="nav-group-title">Instruments</div>
+        <a class="nav-item" data-view="signal-generator">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12h3l3-9 4 18 4-12 3 6h3"/></svg>
+          Signal Generator
+        </a>
+        <a class="nav-item" data-view="media-player">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+          Audio File & YouTube Player
+        </a>
+        <a class="nav-item" data-view="oscilloscope">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+          Oscilloscope
+        </a>
+        <a class="nav-item" data-view="fft-analyzer">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20V10M18 20V4M6 20v-4"/></svg>
+          FFT Analyzer
+        </a>
+
+        <div class="nav-group-title">Measurements</div>
+        <a class="nav-item" data-view="frequency-response">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 17l6-6 4 4 8-8"/></svg>
+          Frequency Response
+        </a>
+        <a class="nav-item" data-view="thd-analyzer">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+          THD Analyzer
+        </a>
+        <a class="nav-item" data-view="noise-snr">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+          Noise & SNR
+        </a>
+
+        <div class="nav-group-title">Amplifier Testing</div>
+        <a class="nav-item" data-view="channel-test">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 18a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10z"/><path d="M12 9v4M10 11h4"/></svg>
+          Channel & Power
+        </a>
+        <a class="nav-item" data-view="amplifier-wizard">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+          Amplifier Wizard
+        </a>
+        <a class="nav-item" data-view="test-reports">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+          Test Reports
+        </a>
+        <a class="nav-item" data-view="comparison">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+          Compare Tests
+        </a>
+        <a class="nav-item" data-view="test-history">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          Test History
+        </a>
+
+        <div class="nav-group-title">Setup</div>
+        <a class="nav-item" data-view="calibration">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+          Calibration
+        </a>
+        <a class="nav-item" data-view="about">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+          About
+        </a>
+        <a class="nav-item" data-view="how-to-use">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+          User Guide
+        </a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div><span id="input-status-indicator" class="status-indicator"></span><span id="input-status-text">OFFLINE</span></div>
+        <span>v1.0</span>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <main class="main-content">
+      <!-- Top Bar Controls -->
+      <header class="top-bar">
+        <div class="top-bar-title">
+          <h2 id="view-title">DASHBOARD</h2>
+        </div>
+        <div class="top-bar-controls">
+          <select id="input-device-select" class="form-control" style="width: 220px;">
+            <option value="">Default Audio Input</option>
+          </select>
+          <button id="btn-connect-input" class="btn btn-primary">Connect Input</button>
+        </div>
+      </header>
+
+      <!-- View 1: DASHBOARD -->
+      <section id="view-dashboard" class="view-container active">
+        <!-- Safety Banner -->
+        <div class="safety-banner">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          <div class="safety-content">
+            <strong>HARDWARE SAFETY WARNING</strong>
+            <p>Never connect a power amplifier output directly to a computer microphone or audio-interface input! Amplifier outputs can damage audio equipment. Use a dummy load and attenuation/protection circuit.</p>
+            <div class="safety-diagram">Amplifier Output ➔ Dummy Load (8Ω) ➔ Attenuator (-30dB) ➔ Audio Interface Input ➔ R4 AudioLab</div>
+          </div>
+        </div>
+
+        <!-- Dashboard Cards Grid -->
+        <div class="grid-4" style="margin-bottom: 20px;">
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title">Input Device</span>
+              <span class="card-badge badge-realtime">LIVE</span>
+            </div>
+            <div id="input-device-name" class="card-value" style="font-size: 1.1rem;">USB Interface</div>
+            <div id="input-sample-rate" class="card-unit">48.0 kHz • 2 Ch</div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title">RMS Level</span>
+              <span class="card-badge badge-realtime">REAL-TIME</span>
+            </div>
+            <div id="dash-rms" class="card-value">-18.2 <span class="card-unit">dBFS</span></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title">Peak Level</span>
+              <span class="card-badge badge-realtime">REAL-TIME</span>
+            </div>
+            <div id="dash-peak" class="card-value">-8.1 <span class="card-unit">dBFS</span></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title">Estimated THD</span>
+              <span class="card-badge badge-estimated">ESTIMATED</span>
+            </div>
+            <div id="dash-thd" class="card-value">0.08 <span class="card-unit">%</span></div>
+          </div>
+        </div>
+
+        <!-- Dashboard Canvas Section -->
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title">Oscilloscope Monitor</span>
+            </div>
+            <div class="canvas-container" style="height: 260px;">
+              <canvas id="scope-canvas"></canvas>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title">Spectrum FFT Monitor</span>
+            </div>
+            <div class="canvas-container" style="height: 260px;">
+              <canvas id="fft-canvas"></canvas>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- View 2: SIGNAL GENERATOR -->
+      <section id="view-signal-generator" class="view-container">
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title">Generator Controls</span>
+            </div>
+            <div class="form-group">
+              <label>Waveform Type</label>
+              <select id="gen-waveform" class="form-control">
+                <option value="sine">Sine Wave</option>
+                <option value="square">Square Wave</option>
+                <option value="triangle">Triangle Wave</option>
+                <option value="sawtooth">Sawtooth Wave</option>
+                <option value="white_noise">White Noise</option>
+                <option value="pink_noise">Pink Noise</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label>Frequency (20 Hz - 20 kHz)</label>
+              <input type="range" id="gen-freq-slider" min="20" max="20000" step="1" value="1000" style="width: 100%;">
+              <div style="display: flex; gap: 10px; margin-top: 6px;">
+                <input type="number" id="gen-freq-num" value="1000" min="20" max="20000" class="form-control">
+                <span style="align-self: center;">Hz</span>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label>Frequency Presets</label>
+              <div class="preset-bar">
+                <button class="btn-preset btn-freq-preset" data-freq="20">20 Hz</button>
+                <button class="btn-preset btn-freq-preset" data-freq="50">50 Hz</button>
+                <button class="btn-preset btn-freq-preset" data-freq="100">100 Hz</button>
+                <button class="btn-preset btn-freq-preset" data-freq="250">250 Hz</button>
+                <button class="btn-preset btn-freq-preset" data-freq="500">500 Hz</button>
+                <button class="btn-preset btn-freq-preset" data-freq="1000">1 kHz</button>
+                <button class="btn-preset btn-freq-preset" data-freq="2000">2 kHz</button>
+                <button class="btn-preset btn-freq-preset" data-freq="5000">5 kHz</button>
+                <button class="btn-preset btn-freq-preset" data-freq="10000">10 kHz</button>
+                <button class="btn-preset btn-freq-preset" data-freq="20000">20 kHz</button>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label>Output Level (dBFS)</label>
+              <select id="gen-level-select" class="form-control">
+                <option value="-30">-30 dBFS</option>
+                <option value="-20">-20 dBFS</option>
+                <option value="-12" selected>-12 dBFS</option>
+                <option value="-6">-6 dBFS</option>
+                <option value="-3">-3 dBFS</option>
+                <option value="0">0 dBFS (Full Scale)</option>
+              </select>
+            </div>
+
+            <div style="margin-top: 20px;">
+              <button id="btn-gen-toggle" class="btn btn-primary" style="width: 100%; justify-content: center; padding: 10px;">Start Generator</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title">Generator Information</span>
+            </div>
+            <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 12px;">
+              The R4 AudioLab signal generator generates low-distortion reference audio signals directly in your browser using Web Audio API synthesis.
+            </p>
+            <div style="background: rgba(0,0,0,0.3); padding: 12px; border-radius: 6px; font-family: var(--font-mono); font-size: 0.82rem;">
+              <div>Status: Synthesis Active</div>
+              <div>Output Destination: System Default Audio Out</div>
+              <div>Sample Rate: 48,000 Hz</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- View 2.5: MEDIA PLAYER (LOCAL AUDIO FILE & YOUTUBE) -->
+      <section id="view-media-player" class="view-container">
+        <div class="grid-2">
+          <!-- Local Audio File & Folder Playlist Player -->
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title">Local Audio Files & Folder Playlist</span>
+              <span class="card-badge badge-realtime">SPECTRUM ANALYZER</span>
+            </div>
+            
+            <div style="display: flex; gap: 10px; margin-bottom: 12px;">
+              <label class="btn btn-cyan" style="cursor: pointer; flex: 1; justify-content: center;">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                Select Files
+                <input type="file" id="local-audio-file" accept="audio/*" multiple style="display: none;">
+              </label>
+              <label class="btn btn-primary" style="cursor: pointer; flex: 1; justify-content: center;">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                Select Folder
+                <input type="file" id="local-audio-folder" webkitdirectory directory multiple style="display: none;">
+              </label>
+            </div>
+
+            <!-- Built-in Mini Real-time Spectrum Visualizer -->
+            <div class="canvas-container" style="height: 120px; margin-bottom: 12px; border-radius: 4px; background: #000;">
+              <canvas id="media-spectrum-canvas"></canvas>
+            </div>
+
+            <!-- Audio Player Element -->
+            <audio id="audio-file-element" controls style="width: 100%; border-radius: 4px; outline: none; margin-bottom: 12px;"></audio>
+
+            <!-- Playlist View -->
+            <div class="card-title" style="margin-bottom: 6px; font-size: 0.78rem;">Loaded Tracks Playlist</div>
+            <div id="audio-playlist" style="height: 110px; overflow-y: auto; background: #05080c; border: 1px solid var(--border-color); border-radius: 4px; padding: 4px;">
+              <div style="color: var(--text-muted); font-size: 0.8rem; padding: 8px; text-align: center;">No tracks loaded. Click 'Select Files' or 'Select Folder' to add music.</div>
+            </div>
+
+            <div style="margin-top: 12px;">
+              <button id="btn-analyze-file" class="btn btn-primary" style="width: 100%; justify-content: center;">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                Route Audio into Main Oscilloscope & FFT Analyzers
+              </button>
+              <div id="analyze-feedback-msg" style="margin-top: 8px; font-size: 0.8rem; color: var(--accent-cyan); text-align: center; display: none;">
+                ✓ Audio routed! Now view FFT Spectrum or Oscilloscope in sidebar menu.
+              </div>
+            </div>
+          </div>
+
+          <!-- YouTube & Direct Video URL Player -->
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title">YouTube & Web Video Stream Player</span>
+              <span class="card-badge badge-estimated">EMBED PLAYER</span>
+            </div>
+            <div class="form-group">
+              <label>Paste YouTube Video URL or ID</label>
+              <div style="display: flex; gap: 8px;">
+                <input type="text" id="yt-video-url" placeholder="https://www.youtube.com/watch?v=... or direct .mp4 link" class="form-control">
+                <button id="btn-load-yt" class="btn btn-cyan">Load Stream</button>
+              </div>
+            </div>
+
+            <div class="form-group" style="margin-top: 10px;">
+              <label>Embed Player Provider Mode</label>
+              <select id="yt-provider-select" class="form-control">
+                <option value="youtube_standard" selected>Standard YouTube Player (youtube.com/embed)</option>
+                <option value="youtube_nocookie">YouTube Privacy Player (youtube-nocookie.com)</option>
+                <option value="invidious">Invidious Server Proxy (yewtu.be)</option>
+              </select>
+            </div>
+
+            <!-- Player Canvas Wrapper -->
+            <div id="player-wrapper" class="canvas-container" style="height: 240px; margin-top: 12px; border-radius: 4px; overflow: hidden;">
+              <iframe id="yt-iframe" style="width:100%; height:100%; border:none;" src="https://yewtu.be/embed/dQw4w9WgXcQ" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
+              <video id="direct-video-element" controls style="width:100%; height:100%; display:none; background:#000;"></video>
+            </div>
+            <div style="margin-top: 12px; font-size: 0.8rem; color: var(--text-muted);">
+              <em>Tip: If YouTube says "Video unavailable — Watch on YouTube", switch the Provider Mode dropdown above to **Bypass Restriction Server (Invidious Proxy Embed)** to play restricted videos directly inside the lab!</em>
+            </div>
+          </div>
+        </div>
+
+        <!-- Frequency Response & Quality Rating Card -->
+        <div class="card" style="margin-top: 20px;">
+          <div class="card-header">
+            <span class="card-title">Audio File Frequency Response & Quality Rating Check</span>
+            <span id="audio-quality-badge" class="card-badge badge-calibrated">EXCELLENT</span>
+          </div>
+          <div class="grid-3">
+            <div>
+              <div class="card-title">Bass Extension (Low End)</div>
+              <div id="file-bass-resp" class="card-value" style="font-size: 1.2rem; color: var(--accent-cyan);">20 Hz (Sub-Bass OK)</div>
+            </div>
+            <div>
+              <div class="card-title">Treble Extension (High End)</div>
+              <div id="file-treble-resp" class="card-value" style="font-size: 1.2rem; color: var(--accent-green-bright);">20 kHz (Hi-Res OK)</div>
+            </div>
+            <div>
+              <div class="card-title">Frequency Balance Rating</div>
+              <div id="file-quality-score" class="card-value" style="font-size: 1.2rem; color: var(--accent-amber);">Flat Response (Audiophile Grade)</div>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section id="view-oscilloscope" class="view-container">
+        <div class="card" style="margin-bottom: 16px;">
+          <div class="card-header">
+            <span class="card-title">Real-Time Oscilloscope Waveform</span>
+            <div>
+              <button id="btn-scope-freeze" class="btn">Freeze</button>
+            </div>
+          </div>
+          <div class="canvas-container" style="height: 420px;">
+            <canvas id="scope-canvas-main"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <!-- View 4: FFT ANALYZER -->
+      <section id="view-fft-analyzer" class="view-container">
+        <div class="card" style="margin-bottom: 16px;">
+          <div class="card-header">
+            <span class="card-title">Spectrum FFT Analyzer (20 Hz - 20 kHz Logarithmic)</span>
+            <div style="display:flex; gap:10px;">
+              <select id="fft-size-select" class="form-control" style="width: 120px;">
+                <option value="2048">2048 FFT</option>
+                <option value="4096" selected>4096 FFT</option>
+                <option value="8192">8192 FFT</option>
+                <option value="16384">16384 FFT</option>
+              </select>
+            </div>
+          </div>
+          <div class="canvas-container" style="height: 420px;">
+            <canvas id="fft-canvas-main"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <!-- View 5: FREQUENCY RESPONSE -->
+      <section id="view-frequency-response" class="view-container">
+        <div class="card" style="margin-bottom: 20px;">
+          <div class="card-header">
+            <span class="card-title">Automated Frequency Response Sweep (20 Hz → 20 kHz)</span>
+            <button id="btn-start-sweep" class="btn btn-primary">Start Frequency Sweep</button>
+          </div>
+          <div class="canvas-container" style="height: 380px;">
+            <canvas id="freq-response-canvas"></canvas>
+          </div>
+        </div>
+
+        <div class="grid-3">
+          <div class="card">
+            <div class="card-title">Midband Gain</div>
+            <div id="fr-gain" class="card-value">0.0 <span class="card-unit">dB</span></div>
+          </div>
+          <div class="card">
+            <div class="card-title">-3dB Bandwidth</div>
+            <div id="fr-bandwidth" class="card-value" style="font-size: 1.2rem;">20 Hz – 20 kHz</div>
+          </div>
+          <div class="card">
+            <div class="card-title">Sweep Status</div>
+            <div class="card-value" style="font-size: 1.1rem; color: var(--accent-green-bright);">Ready</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- View 6: THD ANALYZER -->
+      <section id="view-thd-analyzer" class="view-container">
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title">1 kHz Sine Harmonic Analysis</span>
+              <span class="card-badge badge-estimated">ESTIMATED</span>
+            </div>
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>Harmonic</th>
+                  <th>Frequency</th>
+                  <th>Magnitude</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td>Fundamental (1st)</td><td class="mono">1.00 kHz</td><td class="mono">-12.0 dBFS</td></tr>
+                <tr><td>2nd Harmonic</td><td class="mono">2.00 kHz</td><td class="mono">-70.2 dBFS</td></tr>
+                <tr><td>3rd Harmonic</td><td class="mono">3.00 kHz</td><td class="mono">-82.4 dBFS</td></tr>
+                <tr><td>4th Harmonic</td><td class="mono">4.00 kHz</td><td class="mono">-90.1 dBFS</td></tr>
+                <tr><td>5th Harmonic</td><td class="mono">5.00 kHz</td><td class="mono">-95.0 dBFS</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title">Distortion Metrics</span>
+            </div>
+            <div style="margin-bottom: 20px;">
+              <div class="card-title">Total Harmonic Distortion (THD)</div>
+              <div id="thd-val" class="card-value">0.08 <span class="card-unit">%</span></div>
+            </div>
+            <div>
+              <div class="card-title">THD + Noise (THD+N)</div>
+              <div id="thdn-val" class="card-value">0.12 <span class="card-unit">%</span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- View 7: CHANNEL & POWER CALCULATOR -->
+      <section id="view-channel-test" class="view-container">
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title">Calculated Output Power</span>
+            </div>
+            <div class="form-group">
+              <label>Measured RMS Voltage (Vrms)</label>
+              <input type="number" id="calc-vrms" value="20.0" step="0.1" class="form-control">
+            </div>
+            <div class="form-group">
+              <label>Load Impedance (Ω)</label>
+              <input type="number" id="calc-load" value="8" step="1" class="form-control">
+            </div>
+            <button id="btn-calc-power" class="btn btn-primary" style="width: 100%; margin-top: 10px;">Calculate Power</button>
+            <div style="margin-top: 20px; text-align: center;">
+              <div class="card-title">Estimated Output Power</div>
+              <div id="calc-power-output" class="card-value">50.00 <span class="card-unit">W</span></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title">Channel Balance & Clipping</span>
+            </div>
+            <div style="margin-bottom: 16px;">
+              <div class="card-title">Clipping Detection</div>
+              <div id="dash-clipping" class="card-value" style="font-size: 1.2rem; color: var(--accent-green-bright);">Not Detected</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- View 8: AMPLIFIER WIZARD -->
+      <section id="view-amplifier-wizard" class="view-container">
+        <div class="card" style="max-width: 650px; margin: 0 auto;">
+          <div class="card-header">
+            <span class="card-title">New Amplifier Test Wizard</span>
+          </div>
+          <div class="form-group">
+            <label>Amplifier Name / ID</label>
+            <input type="text" id="wiz-amp-name" value="R4 Prototype AB-100" class="form-control">
+          </div>
+          <div class="form-group">
+            <label>Amplifier Topology Class</label>
+            <select id="wiz-amp-class" class="form-control">
+              <option value="Class AB">Class AB</option>
+              <option value="Class A">Class A</option>
+              <option value="Class D">Class D</option>
+              <option value="Tube / Valve">Tube / Valve</option>
+            </select>
+          </div>
+          <div class="grid-2">
+            <div class="form-group">
+              <label>Rated Power (W)</label>
+              <input type="number" id="wiz-rated-power" value="100" class="form-control">
+            </div>
+            <div class="form-group">
+              <label>Load Impedance (Ω)</label>
+              <input type="number" id="wiz-load" value="8" class="form-control">
+            </div>
+          </div>
+
+          <button id="btn-run-wizard" class="btn btn-primary" style="width: 100%; padding: 12px; margin-top: 10px;">Run Complete Test Sequence</button>
+        </div>
+      </section>
+
+      <!-- View 9: TEST REPORTS -->
+      <section id="view-test-reports" class="view-container">
+        <div class="card" style="margin-bottom: 20px;">
+          <div class="card-header">
+            <span class="card-title">Select Test Report</span>
+            <select id="report-select-test" class="form-control" style="width: 260px;"></select>
+          </div>
+        </div>
+
+        <div class="card" style="background: #fff; color: #111; padding: 30px; font-family: var(--font-sans);">
+          <div style="display:flex; justify-content:space-between; border-bottom: 2px solid #111; padding-bottom: 10px; margin-bottom: 20px;">
+            <div>
+              <h2 style="font-size: 1.4rem; color: #000;">R4 AudioLab</h2>
+              <div style="font-size: 0.8rem; color: #555; text-transform: uppercase;">Amplifier Test Report</div>
+            </div>
+            <div style="text-align: right; font-size: 0.8rem; color: #555;">R4Acoustics Lab System</div>
+          </div>
+
+          <div style="margin-bottom: 20px;">
+            <p><strong>Amplifier Name:</strong> <span id="report-amp-name">R4 Prototype AB-100</span></p>
+            <p><strong>Topology:</strong> <span id="report-class">Class AB</span></p>
+            <p><strong>Load Impedance:</strong> <span id="report-load">8 Ω</span></p>
+          </div>
+
+          <table class="table" style="color: #111; border-color: #ddd;">
+            <thead style="background: #f0f0f0;">
+              <tr><th>Parameter</th><th>Measured Value</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Total Harmonic Distortion (THD)</td><td id="report-thd" class="mono">0.08%</td></tr>
+              <tr><td>Signal-to-Noise Ratio (SNR)</td><td id="report-snr" class="mono">82 dB</td></tr>
+              <tr><td>Clipping Status</td><td id="report-clip">Not Detected</td></tr>
+              <tr><td>Test Setup Hardware</td><td id="report-setup">USB Audio Interface (48 kHz)</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- View 10: COMPARE TESTS -->
+      <section id="view-comparison" class="view-container">
+        <div class="card" style="margin-bottom: 20px;">
+          <div class="grid-2">
+            <div>
+              <label>Select Amplifier A</label>
+              <select id="cmp-select-a" class="form-control"></select>
+            </div>
+            <div>
+              <label>Select Amplifier B</label>
+              <select id="cmp-select-b" class="form-control"></select>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <table class="table">
+            <thead>
+              <tr><th>Metric</th><th id="cmp-name-a">Amplifier A</th><th id="cmp-name-b">Amplifier B</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>THD</td><td id="cmp-thd-a" class="mono">-</td><td id="cmp-thd-b" class="mono">-</td></tr>
+              <tr><td>SNR</td><td id="cmp-snr-a" class="mono">-</td><td id="cmp-snr-b" class="mono">-</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- View 11: TEST HISTORY -->
+      <section id="view-test-history" class="view-container">
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Saved Amplifier Measurements</span>
+          </div>
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Amplifier Name</th>
+                <th>Class</th>
+                <th>THD</th>
+                <th>SNR</th>
+                <th>Calibration</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="test-history-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- View 12: CALIBRATION -->
+      <section id="view-calibration" class="view-container">
+        <div class="card" style="max-width: 600px;">
+          <div class="card-header">
+            <span class="card-title">RMS Voltage Reference Calibration</span>
+            <span id="cal-status-badge" class="card-badge badge-warning">UNCALIBRATED</span>
+          </div>
+          <p style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 16px;" id="cal-info-text">
+            System is uncalibrated. Output levels displayed in dBFS only.
+          </p>
+          <div class="form-group">
+            <label>Known Reference Voltage (Vrms)</label>
+            <input type="number" id="cal-ref-volts" value="1.000" step="0.001" class="form-control">
+          </div>
+          <div style="display:flex; gap:10px; margin-top: 16px;">
+            <button id="btn-calibrate" class="btn btn-primary">Calibrate System</button>
+            <button id="btn-reset-cal" class="btn btn-danger">Reset Calibration</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- View 13: ABOUT -->
+      <section id="view-about" class="view-container">
+        <div class="card" style="max-width: 600px;">
+          <h2 style="color: var(--accent-cyan); margin-bottom: 8px;">R4 AudioLab</h2>
+          <div style="color: var(--text-muted); text-transform: uppercase; font-size: 0.8rem; margin-bottom: 16px;">Audio Measurement & Amplifier Testing Lab</div>
+          <p style="color: var(--text-main); font-size: 0.9rem; margin-bottom: 12px;">
+            Developed under the <strong>R4Acoustics</strong> brand as a browser-based laboratory tool for audio amplifier creators, electronics hobbyists, DIY audio builders, speaker builders, and audio engineers.
+          </p>
+          <div style="background: rgba(0,0,0,0.3); padding: 12px; border-radius: 6px; color: var(--accent-green-bright); font-size: 0.85rem;">
+            R4 AudioLab processes all audio locally in your browser. Microphone and audio data are never uploaded to any server.
+          </div>
+        </div>
+      </section>
+
+      <!-- View 14: USER GUIDE & HOW TO USE INSTRUCTIONS -->
+      <section id="view-how-to-use" class="view-container">
+        <div class="card" style="max-width: 900px; margin: 0 auto; line-height: 1.6;">
+          <div class="card-header" style="border-bottom: 1px solid var(--border-color); padding-bottom: 12px; margin-bottom: 20px;">
+            <span class="card-title" style="font-size: 1.2rem; color: var(--accent-cyan);">R4 AudioLab — User Guide & Instruction Manual</span>
+          </div>
+
+          <div style="display: flex; flex-direction: column; gap: 24px;">
+            <!-- Step 1 -->
+            <div style="background: rgba(255,255,255,0.02); padding: 16px; border-radius: 6px; border-left: 4px solid var(--accent-cyan);">
+              <h3 style="color: #fff; margin-bottom: 8px;">1. Connect Hardware & Audio Interface</h3>
+              <p style="color: var(--text-muted); font-size: 0.9rem;">
+                Select your USB Audio Interface or Built-in Microphone from the top dropdown menu and click <strong>Connect Input</strong>. Grant microphone access permissions when prompted by your browser.
+              </p>
+            </div>
+
+            <!-- Step 2 -->
+            <div style="background: rgba(248, 81, 73, 0.08); padding: 16px; border-radius: 6px; border-left: 4px solid var(--accent-red);">
+              <h3 style="color: var(--accent-red); margin-bottom: 8px;">2. Amplifier Hardware Setup Safety (CRITICAL)</h3>
+              <p style="color: var(--text-main); font-size: 0.88rem;">
+                <strong>NEVER connect a power amplifier output directly into a computer/interface input!</strong> High speaker voltages will destroy your soundcard. Always use an 8Ω dummy load resistor and an attenuator (-30 dB voltage divider) or protective measurement interface box.
+              </p>
+              <div style="background: rgba(0,0,0,0.4); padding: 10px; margin-top: 10px; border-radius: 4px; font-family: var(--font-mono); font-size: 0.8rem; color: var(--accent-amber);">
+                [Amplifier Output Speaker Posts] ➔ [8Ω Dummy Load + Attenuator] ➔ [USB Audio Interface Input]
+              </div>
+            </div>
+
+            <!-- Step 3 -->
+            <div style="background: rgba(255,255,255,0.02); padding: 16px; border-radius: 6px; border-left: 4px solid var(--accent-green-bright);">
+              <h3 style="color: #fff; margin-bottom: 8px;">3. Generate Reference Test Signals</h3>
+              <p style="color: var(--text-muted); font-size: 0.9rem;">
+                Navigate to the <strong>Signal Generator</strong> tab. Select a waveform (Sine wave recommended for THD & frequency tests), choose a test frequency (e.g. 1 kHz), set level to -12 dBFS, and click <strong>Start Generator</strong> to output signals into your amplifier input.
+              </p>
+            </div>
+
+            <!-- Step 4 -->
+            <div style="background: rgba(255,255,255,0.02); padding: 16px; border-radius: 6px; border-left: 4px solid var(--accent-amber);">
+              <h3 style="color: #fff; margin-bottom: 8px;">4. Perform Measurements & Inspections</h3>
+              <ul style="color: var(--text-muted); font-size: 0.9rem; margin-left: 20px; display: flex; flex-direction: column; gap: 6px;">
+                <li><strong>Oscilloscope</strong>: Observe live time-domain waveforms to detect clipping or crossover distortion. Click <em>Freeze</em> to hold.</li>
+                <li><strong>FFT Analyzer</strong>: View frequency spectrum peaks from 20 Hz to 20 kHz. Adjust FFT resolution (e.g. 4096 or 8192).</li>
+                <li><strong>Frequency Response</strong>: Run an automated logarithmic sweep (20Hz–20kHz) to measure frequency bandwidth and gain dropoffs.</li>
+                <li><strong>THD Analyzer</strong>: Automatically measures 1kHz fundamental tone and extracts 2nd, 3rd, 4th, and 5th harmonic distortion percentages.</li>
+              </ul>
+            </div>
+
+            <!-- Step 5 -->
+            <div style="background: rgba(255,255,255,0.02); padding: 16px; border-radius: 6px; border-left: 4px solid var(--accent-purple);">
+              <h3 style="color: #fff; margin-bottom: 8px;">5. Run Amplifier Wizard & Generate Reports</h3>
+              <p style="color: var(--text-muted); font-size: 0.9rem;">
+                Use the <strong>Amplifier Wizard</strong> to quickly enter amplifier details (Model name, Class AB/A/D, Rated Power, Load Impedance) and run a complete test sequence. View saved results in <strong>Test History</strong>, compare prototypes under <strong>Compare Tests</strong>, and print PDF reports in <strong>Test Reports</strong>.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script type="module" src="js/ui.js"></script>
+</body>
+</html>
