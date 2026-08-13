@@ -12,12 +12,14 @@ import { FrequencyResponseAnalyzer } from './frequency-response.js';
 import { AuxiliaryAnalyzers } from './aux-analyzers.js';
 import { StorageManager } from './storage.js';
 import { InstrumentSynth } from './instrument-synth.js';
+import { SoundSimulator } from './sound-simulator.js';
 
 class R4AudioLabApp {
   constructor() {
     this.engine = new AudioEngine();
     this.generator = new SignalGenerator(this.engine);
     this.synth = new InstrumentSynth(this.engine);
+    this.soundSim = new SoundSimulator(this.engine);
     this.scope = null;
     this.fft = null;
     this.freqAnalyzer = null;
@@ -1078,6 +1080,119 @@ class R4AudioLabApp {
         }
       }
     });
+
+    // --- Acoustic Sound Simulator Controls ---
+    const btnSimPlayBass = document.getElementById('btn-sim-play-bass');
+    const btnSimPlayMid = document.getElementById('btn-sim-play-mid');
+    const btnSimPlayTreble = document.getElementById('btn-sim-play-treble');
+    const btnSimPlayMix = document.getElementById('btn-sim-play-mix');
+    const btnSimStopAll = document.getElementById('btn-sim-stop-all');
+
+    const bassTypeSel = document.getElementById('sim-bass-type');
+    const midTypeSel = document.getElementById('sim-mid-type');
+    const trebleTypeSel = document.getElementById('sim-treble-type');
+
+    const bassGainSlider = document.getElementById('sim-bass-gain');
+    const midGainSlider = document.getElementById('sim-mid-gain');
+    const trebleGainSlider = document.getElementById('sim-treble-gain');
+
+    const updateSimulatorBtnUI = () => {
+      if (btnSimPlayBass) {
+        const isBassOn = this.soundSim.isPlaying.bass;
+        btnSimPlayBass.innerText = isBassOn ? 'Stop Bass Sound' : 'Play Bass Sound (Continuous)';
+        btnSimPlayBass.classList.toggle('btn-cyan', isBassOn);
+      }
+      if (btnSimPlayMid) {
+        const isMidOn = this.soundSim.isPlaying.mid;
+        btnSimPlayMid.innerText = isMidOn ? 'Stop Mid/Vocal Sound' : 'Play Mid/Vocal Sound (Continuous)';
+        btnSimPlayMid.classList.toggle('btn-cyan', isMidOn);
+      }
+      if (btnSimPlayTreble) {
+        const isTrebleOn = this.soundSim.isPlaying.treble;
+        btnSimPlayTreble.innerText = isTrebleOn ? 'Stop Treble Sound' : 'Play Treble Sound (Continuous)';
+        btnSimPlayTreble.classList.toggle('btn-cyan', isTrebleOn);
+      }
+      if (btnSimPlayMix) {
+        const anyOn = this.soundSim.isPlaying.bass || this.soundSim.isPlaying.mid || this.soundSim.isPlaying.treble;
+        btnSimPlayMix.innerText = anyOn ? 'Stop 3-Band Mix' : 'Play Combined 3-Band Mix';
+        btnSimPlayMix.classList.toggle('btn-cyan', anyOn);
+      }
+    };
+
+    if (bassTypeSel) {
+      bassTypeSel.addEventListener('change', (e) => {
+        this.soundSim.params.bassType = e.target.value;
+        if (this.soundSim.isPlaying.bass) this.soundSim.startContinuousBand('bass');
+      });
+    }
+    if (midTypeSel) {
+      midTypeSel.addEventListener('change', (e) => {
+        this.soundSim.params.midType = e.target.value;
+        if (this.soundSim.isPlaying.mid) this.soundSim.startContinuousBand('mid');
+      });
+    }
+    if (trebleTypeSel) {
+      trebleTypeSel.addEventListener('change', (e) => {
+        this.soundSim.params.trebleType = e.target.value;
+        if (this.soundSim.isPlaying.treble) this.soundSim.startContinuousBand('treble');
+      });
+    }
+
+    if (bassGainSlider) {
+      bassGainSlider.addEventListener('input', (e) => {
+        const v = parseFloat(e.target.value);
+        this.soundSim.updateBandGain('bass', v);
+        const txt = document.getElementById('sim-bass-gain-val');
+        if (txt) txt.innerText = `${Math.round(v * 100)}%`;
+      });
+    }
+    if (midGainSlider) {
+      midGainSlider.addEventListener('input', (e) => {
+        const v = parseFloat(e.target.value);
+        this.soundSim.updateBandGain('mid', v);
+        const txt = document.getElementById('sim-mid-gain-val');
+        if (txt) txt.innerText = `${Math.round(v * 100)}%`;
+      });
+    }
+    if (trebleGainSlider) {
+      trebleGainSlider.addEventListener('input', (e) => {
+        const v = parseFloat(e.target.value);
+        this.soundSim.updateBandGain('treble', v);
+        const txt = document.getElementById('sim-treble-gain-val');
+        if (txt) txt.innerText = `${Math.round(v * 100)}%`;
+      });
+    }
+
+    if (btnSimPlayBass) {
+      btnSimPlayBass.addEventListener('click', () => {
+        this.soundSim.toggleBand('bass');
+        updateSimulatorBtnUI();
+      });
+    }
+    if (btnSimPlayMid) {
+      btnSimPlayMid.addEventListener('click', () => {
+        this.soundSim.toggleBand('mid');
+        updateSimulatorBtnUI();
+      });
+    }
+    if (btnSimPlayTreble) {
+      btnSimPlayTreble.addEventListener('click', () => {
+        this.soundSim.toggleBand('treble');
+        updateSimulatorBtnUI();
+      });
+    }
+    if (btnSimPlayMix) {
+      btnSimPlayMix.addEventListener('click', () => {
+        this.soundSim.toggleFull3BandMix();
+        updateSimulatorBtnUI();
+      });
+    }
+    if (btnSimStopAll) {
+      btnSimStopAll.addEventListener('click', () => {
+        this.soundSim.stopAllSounds();
+        updateSimulatorBtnUI();
+      });
+    }
   }
 
   updateCalibrationUI() {
@@ -1273,10 +1388,96 @@ class R4AudioLabApp {
         this.renderFavoriteSpectrum();
       }
 
+      if (this.currentView === 'sound-simulator') {
+        this.renderSoundSimVisualizer();
+      }
+
       this.animationFrameId = requestAnimationFrame(loop);
     };
 
     loop();
+  }
+
+  renderSoundSimVisualizer() {
+    const canvas = document.getElementById('sim-canvas');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+
+    if (canvas.width !== canvas.clientWidth || canvas.height !== canvas.clientHeight) {
+      canvas.width = canvas.clientWidth || 800;
+      canvas.height = canvas.clientHeight || 220;
+    }
+
+    const width = canvas.width;
+    const height = canvas.height;
+
+    // Dark background
+    ctx.fillStyle = '#05080c';
+    ctx.fillRect(0, 0, width, height);
+
+    // Subtle Grid
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.04)';
+    ctx.lineWidth = 1;
+    for (let x = 0; x < width; x += 50) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, height);
+      ctx.stroke();
+    }
+    for (let y = 0; y < height; y += 30) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(width, y);
+      ctx.stroke();
+    }
+
+    const freqData = this.engine.getFrequencyData();
+    const timeData = this.engine.getTimeData();
+
+    if (freqData && freqData.length > 0) {
+      // Render 48-Band FFT Bars in Background
+      const numBars = 48;
+      const barWidth = width / numBars;
+
+      for (let i = 0; i < numBars; i++) {
+        const idx = Math.floor(Math.pow(i / numBars, 2) * freqData.length);
+        const val = freqData[idx] || -100;
+        const norm = Math.max(0, (val + 100) / 100);
+        const barH = norm * (height * 0.7);
+
+        const bx = i * barWidth;
+        const by = height - barH;
+
+        // Color gradient by frequency band
+        if (i < 12) ctx.fillStyle = 'rgba(0, 240, 255, 0.35)';       // Bass (Cyan)
+        else if (i < 30) ctx.fillStyle = 'rgba(0, 255, 135, 0.35)';  // Mid (Green)
+        else ctx.fillStyle = 'rgba(255, 184, 0, 0.35)';             // Treble (Amber)
+
+        ctx.fillRect(bx, by, barWidth - 2, barH);
+      }
+    }
+
+    if (timeData && timeData.length > 0) {
+      // Render Oscilloscope Waveform Line
+      ctx.strokeStyle = '#00ff87';
+      ctx.lineWidth = 2;
+      ctx.shadowBlur = 8;
+      ctx.shadowColor = '#00ff87';
+      ctx.beginPath();
+
+      const sliceWidth = width / timeData.length;
+      let x = 0;
+
+      for (let i = 0; i < timeData.length; i++) {
+        const v = timeData[i];
+        const y = (v * 0.45 + 0.5) * height;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+        x += sliceWidth;
+      }
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    }
   }
 
   renderFavoriteSpectrum() {

@@ -40,6 +40,10 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
           Instrument Synth
         </a>
+        <a class="nav-item" data-view="sound-simulator">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5v14M7 9v6M2 12h20"/></svg>
+          Sound Simulator
+        </a>
         <a class="nav-item" data-view="media-player">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
           Audio File & YouTube Player
@@ -723,6 +727,150 @@
               </div>
             </div>
 
+          </div>
+        </div>
+      </section>
+
+      <!-- View 2.8: ACOUSTIC SOUND SIMULATOR -->
+      <section id="view-sound-simulator" class="view-container">
+        <!-- Top Master Combined Control Banner -->
+        <div class="card" style="margin-bottom: 16px; background: linear-gradient(135deg, rgba(0, 240, 255, 0.08), rgba(0, 255, 135, 0.05)); border: 1px solid var(--accent-cyan);">
+          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+            <div>
+              <h2 style="margin: 0; font-size: 1.25rem; color: var(--accent-cyan);">Acoustic Sound Simulator Lab</h2>
+              <p style="margin: 4px 0 0 0; font-size: 0.8rem; color: var(--text-muted);">
+                Simulate distinct Low-Frequency Sub Bass, Mid-Bass/Vocal Formants, and High-Frequency Treble tones individually or combined.
+              </p>
+            </div>
+            <div style="display: flex; gap: 10px;">
+              <button id="btn-sim-play-mix" class="btn btn-primary" style="font-weight: bold; padding: 10px 18px;">
+                Play Combined 3-Band Mix
+              </button>
+              <button id="btn-sim-stop-all" class="btn" style="padding: 10px 16px; border-color: rgba(255, 80, 80, 0.4); color: #ff6666;">
+                Stop All
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3 Category Simulation Cards Grid -->
+        <div class="grid-3" style="grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px;">
+          
+          <!-- Card 1: BASS / LOW-FREQUENCY SIMULATION -->
+          <div class="card" style="border-top: 3px solid var(--accent-cyan);">
+            <div class="card-header">
+              <span class="card-title" style="color: var(--accent-cyan);">1. Bass Simulation (50Hz - 200Hz)</span>
+              <span class="card-badge badge-realtime">SUB-BASS</span>
+            </div>
+            <p style="font-size: 0.78rem; color: var(--text-muted); margin-bottom: 12px;">
+              Low frequency acoustic sub-bass punch, 808 booms, and cabinet resonant sweeps.
+            </p>
+
+            <div class="form-group">
+              <label>Select Bass Simulation Type</label>
+              <select id="sim-bass-type" class="form-control">
+                <option value="sub_808">808 Sub-Bass Boom (95Hz -&gt; 45Hz Sweep)</option>
+                <option value="bass_drop">Deep Sub-Bass Drop (220Hz -&gt; 32Hz Sweep)</option>
+                <option value="acoustic_bass">Acoustic Upright Bass Pluck (65Hz / C2)</option>
+                <option value="organ_pedal">Pipe Organ Bass Pedal (65Hz + Sub-Octave)</option>
+                <option value="synth_sub">Electronic Synth Sub-Bass (E2 / Detuned Saw)</option>
+                <option value="sine_wobble">Modulated Sine Wobble Bass (D2 / 6Hz Wobble)</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <div style="display: flex; justify-content: space-between; font-size: 0.75rem; margin-bottom: 4px;">
+                <span>Bass Output Level</span>
+                <span id="sim-bass-gain-val" style="color: var(--accent-cyan);">70%</span>
+              </div>
+              <input type="range" id="sim-bass-gain" min="0" max="1" step="0.05" value="0.7" style="width: 100%;">
+            </div>
+
+            <button id="btn-sim-play-bass" class="btn btn-primary" style="width: 100%; justify-content: center; margin-top: 10px; padding: 10px;">
+              Play Bass Sound (Continuous)
+            </button>
+          </div>
+
+          <!-- Card 2: MID-BASS / VOCAL SIMULATION -->
+          <div class="card" style="border-top: 3px solid var(--accent-green-bright);">
+            <div class="card-header">
+              <span class="card-title" style="color: var(--accent-green-bright);">2. Mid-Bass &amp; Vocal (250Hz - 1.2kHz)</span>
+              <span class="card-badge badge-calibrated">MID/VOX</span>
+            </div>
+            <p style="font-size: 0.78rem; color: var(--text-muted); margin-bottom: 12px;">
+              Vocal formant resonance (AH/EE), mid-range body punch, and instrument acoustics.
+            </p>
+
+            <div class="form-group">
+              <label>Select Mid/Vocal Simulation Type</label>
+              <select id="sim-mid-type" class="form-control">
+                <option value="male_vocal_ah">Male Vocal Formant ("AH" Vowel / 600Hz &amp; 1050Hz)</option>
+                <option value="female_vocal_ee">Female Vocal Formant ("EE" Vowel / 320Hz &amp; 2.2kHz)</option>
+                <option value="snare_body">Warm Snare Drum Body Punch (220Hz Body)</option>
+                <option value="guitar_chord">Acoustic Guitar Mid-Body Chord (E Minor)</option>
+                <option value="piano_chord">Piano Mid-Range Resonant Chord (C Major)</option>
+                <option value="sax_reed">Saxophone / Clarinet Reed Simulation (D4)</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <div style="display: flex; justify-content: space-between; font-size: 0.75rem; margin-bottom: 4px;">
+                <span>Mid/Vocal Output Level</span>
+                <span id="sim-mid-gain-val" style="color: var(--accent-green-bright);">70%</span>
+              </div>
+              <input type="range" id="sim-mid-gain" min="0" max="1" step="0.05" value="0.7" style="width: 100%;">
+            </div>
+
+            <button id="btn-sim-play-mid" class="btn btn-primary" style="width: 100%; justify-content: center; margin-top: 10px; padding: 10px; background: linear-gradient(135deg, var(--accent-green-bright), #00b0ff);">
+              Play Mid/Vocal Sound (Continuous)
+            </button>
+          </div>
+
+          <!-- Card 3: TREBLE / HIGH-FREQUENCY SIMULATION -->
+          <div class="card" style="border-top: 3px solid var(--accent-amber);">
+            <div class="card-header">
+              <span class="card-title" style="color: var(--accent-amber);">3. Treble Simulation (1.5kHz - 16kHz)</span>
+              <span class="card-badge badge-reference">TREBLE</span>
+            </div>
+            <p style="font-size: 0.78rem; color: var(--text-muted); margin-bottom: 12px;">
+              High frequency metallic bells, crystal glass shimmer, hi-hat sizzle &amp; air sibilance.
+            </p>
+
+            <div class="form-group">
+              <label>Select Treble Simulation Type</label>
+              <select id="sim-treble-type" class="form-control">
+                <option value="chime_bell">Metallic Bell / Chime Resonance (1.5k, 2.7k, 3.8k Hz)</option>
+                <option value="glass_shimmer">Crystal Glass Shimmer Cluster (4kHz -&gt; 8kHz)</option>
+                <option value="hihat_sizzle">Crisp Hi-Hat Sizzle Transient (&gt;8kHz Noise Burst)</option>
+                <option value="vocal_air">High Air Vocal Sibilance ("ESS / SHH" 7.5kHz)</option>
+                <option value="high_overtones">Super High Sine Overtones (10kHz &amp; 14kHz Test Tones)</option>
+                <option value="string_pluck">High Acoustic Guitar String Pluck (E5 / 659Hz)</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <div style="display: flex; justify-content: space-between; font-size: 0.75rem; margin-bottom: 4px;">
+                <span>Treble Output Level</span>
+                <span id="sim-treble-gain-val" style="color: var(--accent-amber);">70%</span>
+              </div>
+              <input type="range" id="sim-treble-gain" min="0" max="1" step="0.05" value="0.7" style="width: 100%;">
+            </div>
+
+            <button id="btn-sim-play-treble" class="btn btn-primary" style="width: 100%; justify-content: center; margin-top: 10px; padding: 10px; background: linear-gradient(135deg, var(--accent-amber), #ff5500);">
+              Play Treble Sound (Continuous)
+            </button>
+          </div>
+
+        </div>
+
+        <!-- Visualizer Card for Sound Simulator -->
+        <div class="card" style="margin-top: 16px;">
+          <div class="card-header">
+            <span class="card-title">Real-Time Waveform & Spectrum Monitor</span>
+            <span class="card-badge badge-realtime">LIVE ANALYZER</span>
+          </div>
+          <div class="canvas-container" style="height: 220px; width: 100%; position: relative; border-radius: 4px; overflow: hidden; background: #05080c;">
+            <canvas id="sim-canvas" style="width: 100%; height: 100%; display: block;"></canvas>
           </div>
         </div>
       </section>
