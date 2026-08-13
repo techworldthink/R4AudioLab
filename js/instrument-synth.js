@@ -9,6 +9,10 @@ export class InstrumentSynth {
     this.engine = audioEngine;
     this.instrument = 'piano'; // 'piano', 'guitar', 'synth'
     
+    // Output nodes
+    this.masterGainNode = null;
+    this.limiterNode = null;
+
     // Envelope settings (ADSR)
     this.adsr = {
       attack: 0.01,
@@ -41,6 +45,36 @@ export class InstrumentSynth {
     this.activeNodes = [];
   }
 
+  // Initialize anti-clipping master gain and dynamics compressor limiter
+  initSynthOutput(ctx) {
+    if (this.masterGainNode && this.masterGainNode.context === ctx) {
+      return this.masterGainNode;
+    }
+
+    this.masterGainNode = ctx.createGain();
+    this.masterGainNode.gain.setValueAtTime(0.35, ctx.currentTime);
+
+    // Soft limiter / Dynamics Compressor to prevent sum gain clipping distortion
+    this.limiterNode = ctx.createDynamicsCompressor();
+    this.limiterNode.threshold.setValueAtTime(-3, ctx.currentTime);
+    this.limiterNode.knee.setValueAtTime(6, ctx.currentTime);
+    this.limiterNode.ratio.setValueAtTime(12, ctx.currentTime);
+    this.limiterNode.attack.setValueAtTime(0.003, ctx.currentTime);
+    this.limiterNode.release.setValueAtTime(0.08, ctx.currentTime);
+
+    this.masterGainNode.connect(this.limiterNode);
+    this.limiterNode.connect(ctx.destination);
+
+    if (!this.engine.analyserNode) {
+      this.engine.analyserNode = ctx.createAnalyser();
+      this.engine.analyserNode.fftSize = 4096;
+      this.engine.analyserNode.smoothingTimeConstant = 0.4;
+    }
+    this.limiterNode.connect(this.engine.analyserNode);
+
+    return this.masterGainNode;
+  }
+
   // Set active instrument type
   setInstrument(type) {
     this.instrument = type;
@@ -61,27 +95,22 @@ export class InstrumentSynth {
   }
 
   // Play a note at a specific frequency
-  async playNote(freq) {
+  async playNote(freq, gainScale = 1.0) {
     const ctx = await this.engine.initAudioContext();
+    const masterDest = this.initSynthOutput(ctx);
 
-    // Create a local master gain for this specific note
+    // Create a local gain node for this specific note
     const noteGain = ctx.createGain();
     noteGain.gain.setValueAtTime(0, ctx.currentTime);
     
-    // Connect to speakers
-    noteGain.connect(ctx.destination);
-
-    // Connect to visualizer analyser
-    if (!this.engine.analyserNode) {
-      this.engine.analyserNode = ctx.createAnalyser();
-      this.engine.analyserNode.fftSize = 4096;
-      this.engine.analyserNode.smoothingTimeConstant = 0.4;
-    }
-    noteGain.connect(this.engine.analyserNode);
+    // Connect note to Master Synth Gain (with Limiter protection)
+    noteGain.connect(masterDest);
 
     // Setup buffers for visualizers to render the note waveform
-    this.engine.timeData = new Float32Array(this.engine.analyserNode.fftSize);
-    this.engine.freqData = new Float32Array(this.engine.analyserNode.frequencyBinCount);
+    if (this.engine.analyserNode) {
+      this.engine.timeData = new Float32Array(this.engine.analyserNode.fftSize);
+      this.engine.freqData = new Float32Array(this.engine.analyserNode.frequencyBinCount);
+    }
     this.engine.deviceInfo = {
       label: 'Instrument Synthesizer',
       sampleRate: ctx.sampleRate,
@@ -101,22 +130,22 @@ export class InstrumentSynth {
       this.createSynthVoice(ctx, freq, noteGain, startTime, notesToClean);
     }
 
-    // Apply ADSR Envelope
-    const attack = this.adsr.attack;
+    // Apply ADSR Envelope with anti-clipping scaled gain
+    const peakGain = 0.2 * gainScale;
+    const attack = Math.max(0.008, this.adsr.attack); // minimum 8ms anti-click attack
     const decay = this.adsr.decay * this.timbre.decayTime;
     const sustain = this.adsr.sustain;
     const release = this.adsr.release * this.timbre.decayTime;
 
     // Trigger Gain Envelope
-    noteGain.gain.setValueAtTime(0, startTime);
-    noteGain.gain.linearRampToValueAtTime(0.35, startTime + attack);
-    noteGain.gain.exponentialRampToValueAtTime(sustain * 0.35 + 0.001, startTime + attack + decay);
+    noteGain.gain.setValueAtTime(0.0001, startTime);
+    noteGain.gain.exponentialRampToValueAtTime(peakGain, startTime + attack);
+    noteGain.gain.exponentialRampToValueAtTime(Math.max(0.0001, sustain * peakGain), startTime + attack + decay);
     
-    // Set a note duration after decay before it releases
-    const sustainDuration = 0.6; 
+    const sustainDuration = 0.5; 
     const noteEndTime = startTime + attack + decay + sustainDuration;
     
-    noteGain.gain.setValueAtTime(sustain * 0.35, noteEndTime);
+    noteGain.gain.setValueAtTime(Math.max(0.0001, sustain * peakGain), noteEndTime);
     noteGain.gain.exponentialRampToValueAtTime(0.0001, noteEndTime + release);
 
     // Cleanup nodes after playback completes
@@ -273,38 +302,40 @@ export class InstrumentSynth {
   }
 
   // --- Drum / Sample Sound Generation ---
-  // Kick Drum: Rapid frequency pitch drop
+  // Kick Drum: Rapid frequency pitch drop (routed through Master Limiter)
   async playKick() {
     const ctx = await this.engine.initAudioContext();
+    const masterDest = this.initSynthOutput(ctx);
+
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
 
     osc.connect(gain);
-    gain.connect(ctx.destination);
-
-    if (this.engine.analyserNode) gain.connect(this.engine.analyserNode);
+    gain.connect(masterDest);
 
     const startTime = ctx.currentTime;
     
-    // Pitch sweep from 150 Hz to 45 Hz
-    osc.frequency.setValueAtTime(150, startTime);
+    // Pitch sweep from 140 Hz to 40 Hz
+    osc.frequency.setValueAtTime(140, startTime);
     osc.frequency.exponentialRampToValueAtTime(0.01, startTime + 0.15);
 
-    // Gain envelope
-    gain.gain.setValueAtTime(0.8, startTime);
+    // Gain envelope with anti-clipping headroom
+    gain.gain.setValueAtTime(0.35, startTime);
     gain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.2);
 
     osc.start(startTime);
     osc.stop(startTime + 0.22);
   }
 
-  // Snare Drum: Noise bandpass + Sine transient
+  // Snare Drum: Noise bandpass + Sine transient (routed through Master Limiter)
   async playSnare() {
     const ctx = await this.engine.initAudioContext();
+    const masterDest = this.initSynthOutput(ctx);
+
     const startTime = ctx.currentTime;
 
     const noise = ctx.createBufferSource();
-    const bufferSize = ctx.sampleRate * 0.15; // 150ms
+    const bufferSize = ctx.sampleRate * 0.12; // 120ms
     const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
     const data = buffer.getChannelData(0);
     for (let i = 0; i < bufferSize; i++) {
@@ -314,16 +345,15 @@ export class InstrumentSynth {
 
     const filter = ctx.createBiquadFilter();
     filter.type = 'highpass';
-    filter.frequency.setValueAtTime(1000, startTime);
+    filter.frequency.setValueAtTime(1200, startTime);
 
     const noiseGain = ctx.createGain();
-    noiseGain.gain.setValueAtTime(0.6, startTime);
-    noiseGain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.15);
+    noiseGain.gain.setValueAtTime(0.25, startTime);
+    noiseGain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.12);
 
     noise.connect(filter);
     filter.connect(noiseGain);
-    noiseGain.connect(ctx.destination);
-    if (this.engine.analyserNode) noiseGain.connect(this.engine.analyserNode);
+    noiseGain.connect(masterDest);
 
     // Snappy tone layer (180 Hz body)
     const snap = ctx.createOscillator();
@@ -331,28 +361,28 @@ export class InstrumentSynth {
     snap.frequency.setValueAtTime(180, startTime);
     
     const snapGain = ctx.createGain();
-    snapGain.gain.setValueAtTime(0.4, startTime);
+    snapGain.gain.setValueAtTime(0.2, startTime);
     snapGain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.08);
 
     snap.connect(snapGain);
-    snapGain.connect(ctx.destination);
-    if (this.engine.analyserNode) snapGain.connect(this.engine.analyserNode);
+    snapGain.connect(masterDest);
 
     noise.start(startTime);
     snap.start(startTime);
 
     setTimeout(() => {
       try { noise.disconnect(); snap.disconnect(); } catch(e){}
-    }, 250);
+    }, 200);
   }
 
-  // Hi-Hat: Short highpassed noise burst
+  // Hi-Hat: Short highpassed noise burst (routed through Master Limiter)
   async playHiHat() {
     const ctx = await this.engine.initAudioContext();
+    const masterDest = this.initSynthOutput(ctx);
     const startTime = ctx.currentTime;
 
     const noise = ctx.createBufferSource();
-    const bufferSize = ctx.sampleRate * 0.05; // 50ms
+    const bufferSize = ctx.sampleRate * 0.04; // 40ms
     const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
     const data = buffer.getChannelData(0);
     for (let i = 0; i < bufferSize; i++) {
@@ -362,22 +392,21 @@ export class InstrumentSynth {
 
     const filter = ctx.createBiquadFilter();
     filter.type = 'highpass';
-    filter.frequency.setValueAtTime(7000, startTime);
+    filter.frequency.setValueAtTime(7500, startTime);
 
     const gain = ctx.createGain();
-    gain.gain.setValueAtTime(0.35, startTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.04);
+    gain.gain.setValueAtTime(0.15, startTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.035);
 
     noise.connect(filter);
     filter.connect(gain);
-    gain.connect(ctx.destination);
-    if (this.engine.analyserNode) gain.connect(this.engine.analyserNode);
+    gain.connect(masterDest);
 
     noise.start(startTime);
 
     setTimeout(() => {
       try { noise.disconnect(); } catch(e){}
-    }, 100);
+    }, 80);
   }
 
   // --- Automated 3-Band Sequencer / Pattern Player ---
@@ -459,17 +488,23 @@ export class InstrumentSynth {
       hfFreq = hfNotes[Math.floor(Math.random() * hfNotes.length)];
     }
 
-    // Trigger active tracks
+    // Dynamic Headroom Normalization when multiple frequency tracks play simultaneously
+    const activeCount = (this.sequencer.tracks.lf ? 1 : 0) + 
+                        (this.sequencer.tracks.mid ? 1 : 0) + 
+                        (this.sequencer.tracks.hf ? 1 : 0);
+    const gainScale = activeCount > 1 ? (1.0 / Math.sqrt(activeCount)) : 1.0;
+
+    // Trigger active tracks with polyphonic headroom scaling
     if (this.sequencer.tracks.lf && step % 2 === 0) {
-      this.playNote(lfFreq);
+      this.playNote(lfFreq, gainScale);
     }
 
     if (this.sequencer.tracks.mid) {
-      this.playNote(midFreq);
+      this.playNote(midFreq, gainScale);
     }
 
     if (this.sequencer.tracks.hf && step % 2 === 1) {
-      this.playNote(hfFreq);
+      this.playNote(hfFreq, gainScale);
     }
 
     // Drum beat accompaniment in groove mode (respects frequency band tracks)
