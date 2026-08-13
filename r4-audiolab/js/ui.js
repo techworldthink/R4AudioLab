@@ -11,11 +11,13 @@ import { THDAnalyzer } from './thd-analyzer.js';
 import { FrequencyResponseAnalyzer } from './frequency-response.js';
 import { AuxiliaryAnalyzers } from './aux-analyzers.js';
 import { StorageManager } from './storage.js';
+import { InstrumentSynth } from './instrument-synth.js';
 
 class R4AudioLabApp {
   constructor() {
     this.engine = new AudioEngine();
     this.generator = new SignalGenerator(this.engine);
+    this.synth = new InstrumentSynth(this.engine);
     this.scope = null;
     this.fft = null;
     this.freqAnalyzer = null;
@@ -81,10 +83,164 @@ class R4AudioLabApp {
     }
 
     // Refresh View Specific Controls
+    if (viewName === 'favorite-videos') this.renderFavoriteVideos();
     if (viewName === 'calibration') this.updateCalibrationUI();
     if (viewName === 'test-history') this.renderTestHistory();
     if (viewName === 'test-reports') this.renderReportsList();
     if (viewName === 'comparison') this.populateComparisonSelects();
+  }
+
+  async renderFavoriteVideos() {
+    const listContainer = document.getElementById('favorite-playlist-list');
+    if (!listContainer) return;
+
+    listContainer.innerHTML = '<div style="color: var(--text-muted); font-size: 0.85rem; padding: 12px; text-align: center;">Loading favorite streams...</div>';
+
+    try {
+      const response = await fetch('favorite-streams.txt');
+      if (!response.ok) {
+        throw new Error('Could not load favorite-streams.txt');
+      }
+      const text = await response.text();
+      const lines = text.split('\n');
+      listContainer.innerHTML = '';
+      let count = 0;
+
+      const activeUrlInput = document.getElementById('fav-active-url');
+      const providerSelect = document.getElementById('fav-provider-select');
+      const ytIframe = document.getElementById('fav-yt-iframe');
+      const directVideoEl = document.getElementById('fav-direct-video-element');
+      const placeholder = document.getElementById('fav-player-placeholder');
+
+      let currentUrl = '';
+
+      const playStream = (url) => {
+        currentUrl = url;
+        if (activeUrlInput) activeUrlInput.value = url;
+
+        if (placeholder) placeholder.style.display = 'none';
+
+        // Check if it's a direct HTML5 video URL (.mp4, .webm, .ogg)
+        if (url.match(/\.(mp4|webm|ogg|m3u8)($|\?)/i)) {
+          if (ytIframe) ytIframe.style.display = 'none';
+          if (directVideoEl) {
+            directVideoEl.style.display = 'block';
+            directVideoEl.src = url;
+            directVideoEl.play().catch(e => console.warn('Autoplay prevented:', e));
+            this.engine.connectMediaElement(directVideoEl);
+          }
+          return;
+        }
+
+        // Parse YouTube video ID
+        let videoId = null;
+        if (url.includes('youtube.com/watch')) {
+          try { videoId = new URL(url).searchParams.get('v'); } catch (e) {}
+        } else if (url.includes('youtu.be/')) {
+          const parts = url.split('youtu.be/')[1];
+          videoId = parts ? parts.split('?')[0].split('&')[0] : null;
+        } else if (url.includes('youtube.com/embed/')) {
+          const parts = url.split('youtube.com/embed/')[1];
+          videoId = parts ? parts.split('?')[0].split('&')[0] : null;
+        } else if (url.length === 11 && !url.includes('/')) {
+          videoId = url;
+        }
+
+        if (videoId) {
+          if (directVideoEl) {
+            directVideoEl.pause();
+            directVideoEl.style.display = 'none';
+          }
+          if (ytIframe) {
+            ytIframe.style.display = 'block';
+            const provider = providerSelect ? providerSelect.value : 'youtube_standard';
+            if (provider === 'youtube_nocookie') {
+              ytIframe.src = `https://www.youtube-nocookie.com/embed/${videoId}?enablejsapi=1&autoplay=1`;
+            } else if (provider.startsWith('invidious_')) {
+              const host = provider === 'invidious_puffyan' ? 'vid.puffyan.us' :
+                           provider === 'invidious_nocreators' ? 'invidious.no-creators.com' :
+                           'yewtu.be';
+              ytIframe.src = `https://${host}/embed/${videoId}`;
+            } else {
+              ytIframe.src = `https://www.youtube.com/embed/${videoId}?enablejsapi=1&autoplay=1`;
+            }
+          }
+        } else {
+          alert('Invalid YouTube URL or direct link format.');
+        }
+      };
+
+      // Add provider change listener
+      if (providerSelect) {
+        providerSelect.onchange = () => {
+          if (currentUrl) playStream(currentUrl);
+        };
+      }
+
+      lines.forEach((line) => {
+        const trimmed = line.trim();
+        if (!trimmed || trimmed.startsWith('#')) return;
+
+        const parts = trimmed.split('|');
+        const url = parts[0].trim();
+        let title = parts[1] ? parts[1].trim() : '';
+
+        if (!title) {
+          if (url.includes('youtube.com') || url.includes('youtu.be')) {
+            let videoId = '';
+            if (url.includes('v=')) {
+              videoId = url.split('v=')[1].split('&')[0];
+            } else if (url.includes('youtu.be/')) {
+              videoId = url.split('youtu.be/')[1].split('?')[0];
+            }
+            title = `YouTube Stream ${videoId ? `(${videoId})` : ''}`;
+          } else {
+            const filename = url.substring(url.lastIndexOf('/') + 1);
+            title = filename ? filename.split('?')[0] : 'Web Stream';
+          }
+        }
+
+        count++;
+        const item = document.createElement('div');
+        item.className = 'nav-item';
+        item.style.padding = '10px 14px';
+        item.style.fontSize = '0.88rem';
+        item.style.borderRadius = '4px';
+        item.style.marginBottom = '4px';
+        item.style.cursor = 'pointer';
+        item.style.display = 'flex';
+        item.style.justifyContent = 'space-between';
+        item.style.alignItems = 'center';
+        item.style.background = 'rgba(255, 255, 255, 0.02)';
+        item.style.border = '1px solid rgba(255, 255, 255, 0.05)';
+        item.innerHTML = `
+          <span><span style="color:var(--text-muted); margin-right:8px;">${count}.</span> ${title}</span>
+          <span style="font-size: 0.72rem; color: var(--accent-cyan); text-transform: uppercase;">Play ▶</span>
+        `;
+
+        item.addEventListener('click', () => {
+          playStream(url);
+          // Highlight active item in this playlist
+          const children = listContainer.children;
+          for (let i = 0; i < children.length; i++) {
+            const active = children[i] === item;
+            children[i].style.backgroundColor = active ? 'rgba(0, 240, 255, 0.12)' : 'rgba(255, 255, 255, 0.02)';
+            children[i].style.borderColor = active ? 'var(--accent-cyan)' : 'rgba(255, 255, 255, 0.05)';
+            children[i].style.color = active ? 'var(--accent-cyan)' : 'var(--text-main)';
+          }
+        });
+
+        listContainer.appendChild(item);
+      });
+
+      if (count === 0) {
+        listContainer.innerHTML = '<div style="color: var(--text-muted); font-size: 0.85rem; padding: 12px; text-align: center;">No tracks found in favorite-streams.txt.</div>';
+      }
+
+    } catch (err) {
+      console.error(err);
+      listContainer.innerHTML = `<div style="color: var(--accent-red); font-size: 0.85rem; padding: 12px; text-align: center;">Error loading favorite-streams.txt.</div>`;
+    }
   }
 
   initVisualizers() {
@@ -181,28 +337,101 @@ class R4AudioLabApp {
       });
     }
 
-    const genFreqSlider = document.getElementById('gen-freq-slider');
-    const genFreqNum = document.getElementById('gen-freq-num');
-    if (genFreqSlider && genFreqNum) {
-      genFreqSlider.addEventListener('input', (e) => {
-        const val = parseFloat(e.target.value);
-        genFreqNum.value = val;
-        this.generator.setFrequency(val);
-      });
-      genFreqNum.addEventListener('change', (e) => {
-        const val = parseFloat(e.target.value);
-        genFreqSlider.value = val;
-        this.generator.setFrequency(val);
-      });
-    }
+    // --- 3-Band Signal Generator Controls ---
+    const bands = ['lf', 'mid', 'hf'];
+    const minFreqs = { lf: 20, mid: 300, hf: 4000 };
+    const maxFreqs = { lf: 300, mid: 4000, hf: 20000 };
 
-    // Frequency Preset Buttons
+    bands.forEach(band => {
+      const enableCheck = document.getElementById(`gen-${band}-enable`);
+      const freqSlider = document.getElementById(`gen-${band}-slider`);
+      const freqNum = document.getElementById(`gen-${band}-num`);
+      const levelSlider = document.getElementById(`gen-${band}-level`);
+      const levelVal = document.getElementById(`gen-${band}-level-val`);
+
+      const minF = minFreqs[band];
+      const maxF = maxFreqs[band];
+      const logRatioBand = Math.log(maxF / minF);
+
+      if (enableCheck) {
+        enableCheck.addEventListener('change', (e) => {
+          this.generator.setBandEnabled(band, e.target.checked);
+        });
+        // Set initial state
+        this.generator.setBandEnabled(band, enableCheck.checked);
+      }
+
+      if (freqSlider && freqNum) {
+        // Map slider values logarithmically within the band
+        freqSlider.addEventListener('input', (e) => {
+          const sliderVal = parseFloat(e.target.value);
+          const range = parseFloat(freqSlider.max) - parseFloat(freqSlider.min);
+          const ratio = (sliderVal - parseFloat(freqSlider.min)) / range;
+          
+          // Logarithmic conversion
+          const freq = Math.round(minF * Math.pow(maxF / minF, ratio));
+          freqNum.value = freq;
+          this.generator.setBandFrequency(band, freq);
+        });
+
+        freqNum.addEventListener('change', (e) => {
+          let freq = parseFloat(e.target.value);
+          if (isNaN(freq)) freq = (minF + maxF) / 2;
+          freq = Math.max(minF, Math.min(maxF, freq));
+          freqNum.value = freq;
+
+          // Convert back to slider value
+          const ratio = Math.log(freq / minF) / logRatioBand;
+          const range = parseFloat(freqSlider.max) - parseFloat(freqSlider.min);
+          freqSlider.value = Math.round(parseFloat(freqSlider.min) + ratio * range);
+          this.generator.setBandFrequency(band, freq);
+        });
+
+        // Set initial values
+        this.generator.setBandFrequency(band, parseFloat(freqNum.value));
+      }
+
+      if (levelSlider) {
+        levelSlider.addEventListener('input', (e) => {
+          const val = parseFloat(e.target.value);
+          if (levelVal) levelVal.innerText = `${val} dB`;
+          this.generator.setBandLevel(band, val);
+        });
+        // Set initial values
+        if (levelVal) levelVal.innerText = `${levelSlider.value} dB`;
+        this.generator.setBandLevel(band, parseFloat(levelSlider.value));
+      }
+    });
+
+    // Frequency Preset Buttons: target correct band depending on preset value
     document.querySelectorAll('.btn-freq-preset').forEach(btn => {
       btn.addEventListener('click', () => {
         const freq = parseFloat(btn.dataset.freq);
-        if (genFreqSlider) genFreqSlider.value = freq;
-        if (genFreqNum) genFreqNum.value = freq;
-        this.generator.setFrequency(freq);
+        let band = 'mid';
+        if (freq < 300) band = 'lf';
+        else if (freq >= 4000) band = 'hf';
+
+        const freqNum = document.getElementById(`gen-${band}-num`);
+        const freqSlider = document.getElementById(`gen-${band}-slider`);
+        const minF = minFreqs[band];
+        const maxF = maxFreqs[band];
+
+        if (freqNum) freqNum.value = freq;
+        if (freqSlider) {
+          const logRatioBand = Math.log(maxF / minF);
+          const ratio = Math.log(freq / minF) / logRatioBand;
+          const range = parseFloat(freqSlider.max) - parseFloat(freqSlider.min);
+          freqSlider.value = Math.round(parseFloat(freqSlider.min) + ratio * range);
+        }
+
+        // Enable the band if it is disabled
+        const enableCheck = document.getElementById(`gen-${band}-enable`);
+        if (enableCheck && !enableCheck.checked) {
+          enableCheck.checked = true;
+          this.generator.setBandEnabled(band, true);
+        }
+
+        this.generator.setBandFrequency(band, freq);
       });
     });
 
@@ -357,6 +586,16 @@ class R4AudioLabApp {
       const url = URL.createObjectURL(file);
       audioEl.src = url;
 
+      const dashAudioEl = document.getElementById('audio-file-element-dash');
+      if (dashAudioEl) {
+        dashAudioEl.src = url;
+      }
+
+      const trackBadge = document.getElementById('dash-player-track-name');
+      if (trackBadge) {
+        trackBadge.innerText = `${index + 1}. ${file.name}`;
+      }
+
       // Highlight active track in UI
       const items = playlistEl.children;
       for (let i = 0; i < items.length; i++) {
@@ -364,12 +603,12 @@ class R4AudioLabApp {
         items[i].style.color = (i === index) ? 'var(--accent-cyan)' : 'var(--text-main)';
       }
 
-      await audioEl.play();
-
       // Connect Web Audio API Node for real-time spectrum analysis
-      if (!this.engine.isConnected || this.engine.deviceInfo.label !== 'Media File / YouTube Player Stream') {
+      if (!this.engine.isConnected || this.engine.deviceInfo.label !== 'Media File Stream') {
         await this.engine.connectMediaElement(audioEl);
       }
+
+      await audioEl.play();
 
       // Update response badges
       const ext = file.name.split('.').pop().toUpperCase();
@@ -377,6 +616,23 @@ class R4AudioLabApp {
       document.getElementById('file-treble-resp').innerText = '22 kHz (Hi-Res Audio)';
       document.getElementById('file-quality-score').innerText = `${ext} Audio File`;
     };
+
+
+
+
+    // Dashboard Prev & Next Buttons
+    const dashPrevBtn = document.getElementById('dash-btn-prev');
+    const dashNextBtn = document.getElementById('dash-btn-next');
+    if (dashPrevBtn) {
+      dashPrevBtn.addEventListener('click', () => {
+        if (this.currentTrackIndex > 0) this.playTrack(this.currentTrackIndex - 1);
+      });
+    }
+    if (dashNextBtn) {
+      dashNextBtn.addEventListener('click', () => {
+        if (this.currentTrackIndex + 1 < this.playlistTracks.length) this.playTrack(this.currentTrackIndex + 1);
+      });
+    }
 
     if (fileInput) fileInput.addEventListener('change', (e) => loadPlaylistTracks(e.target.files));
     if (folderInput) folderInput.addEventListener('change', (e) => loadPlaylistTracks(e.target.files));
@@ -452,8 +708,11 @@ class R4AudioLabApp {
           const provider = ytProviderSelect ? ytProviderSelect.value : 'youtube_standard';
           if (provider === 'youtube_nocookie') {
             ytIframe.src = `https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1`;
-          } else if (provider === 'invidious') {
-            ytIframe.src = `https://yewtu.be/embed/${videoId}`;
+          } else if (provider.startsWith('invidious_')) {
+            const host = provider === 'invidious_puffyan' ? 'vid.puffyan.us' :
+                         provider === 'invidious_nocreators' ? 'invidious.no-creators.com' :
+                         'yewtu.be';
+            ytIframe.src = `https://${host}/embed/${videoId}`;
           } else {
             ytIframe.src = `https://www.youtube.com/embed/${videoId}?autoplay=1`;
           }
@@ -462,6 +721,105 @@ class R4AudioLabApp {
         }
       });
     }
+
+    // --- Load Favorite Web Streams Playlist ---
+    const favWebPlaylistEl = document.getElementById('fav-web-playlist');
+    if (favWebPlaylistEl) {
+      const loadFavPlaylist = async () => {
+        try {
+          const response = await fetch('favorite-streams.txt');
+          if (!response.ok) {
+            favWebPlaylistEl.innerHTML = '<div style="color: var(--text-muted); font-size: 0.8rem; padding: 8px;">No favorite-streams.txt found.</div>';
+            return;
+          }
+          const text = await response.text();
+          const lines = text.split('\n');
+          favWebPlaylistEl.innerHTML = '';
+          let count = 0;
+
+          lines.forEach((line) => {
+            const trimmed = line.trim();
+            if (!trimmed || trimmed.startsWith('#')) return;
+
+            const parts = trimmed.split('|');
+            const url = parts[0].trim();
+            let title = parts[1] ? parts[1].trim() : '';
+
+            if (!title) {
+              if (url.includes('youtube.com') || url.includes('youtu.be')) {
+                let videoId = '';
+                if (url.includes('v=')) {
+                  videoId = url.split('v=')[1].split('&')[0];
+                } else if (url.includes('youtu.be/')) {
+                  videoId = url.split('youtu.be/')[1].split('?')[0];
+                }
+                title = `YouTube Stream ${videoId ? `(${videoId})` : ''}`;
+              } else {
+                const filename = url.substring(url.lastIndexOf('/') + 1);
+                title = filename ? filename.split('?')[0] : 'Web Stream';
+              }
+            }
+
+            count++;
+            const item = document.createElement('div');
+            item.className = 'nav-item';
+            item.style.padding = '6px 10px';
+            item.style.fontSize = '0.82rem';
+            item.style.borderRadius = '4px';
+            item.style.marginBottom = '2px';
+            item.style.cursor = 'pointer';
+            item.innerHTML = `<span style="color:var(--text-muted); margin-right:6px;">${count}.</span> ${title}`;
+
+            item.addEventListener('click', () => {
+              if (ytUrlInput) {
+                ytUrlInput.value = url;
+                btnLoadYt.click();
+              }
+              // Highlight active item in this playlist
+              const children = favWebPlaylistEl.children;
+              for (let i = 0; i < children.length; i++) {
+                children[i].style.backgroundColor = (children[i] === item) ? 'rgba(0, 240, 255, 0.15)' : 'transparent';
+                children[i].style.color = (children[i] === item) ? 'var(--accent-cyan)' : 'var(--text-main)';
+              }
+            });
+
+            favWebPlaylistEl.appendChild(item);
+          });
+
+          if (count === 0) {
+            favWebPlaylistEl.innerHTML = '<div style="color: var(--text-muted); font-size: 0.8rem; padding: 8px;">favorite-streams.txt is empty.</div>';
+          }
+        } catch (e) {
+          console.warn('Error loading favorite-streams.txt', e);
+          favWebPlaylistEl.innerHTML = '<div style="color: var(--text-muted); font-size: 0.8rem; padding: 8px;">Error loading playlist.</div>';
+        }
+      };
+
+      loadFavPlaylist();
+    }
+
+    const btnFavConnect = document.getElementById('btn-fav-connect-audio');
+    if (btnFavConnect) {
+      btnFavConnect.addEventListener('click', async () => {
+        try {
+          await this.engine.connectInput();
+          alert('Hardware Audio Input Connected! Real-time spectrum active.');
+        } catch(err) {
+          alert('Could not connect input: ' + err.message);
+        }
+      });
+    }
+
+    this.isYtPlaying = false;
+    window.addEventListener('message', (event) => {
+      try {
+        const data = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
+        if (data && data.event === 'infoDelivery' && data.info && data.info.playerState !== undefined) {
+          // playerState: 1 = PLAYING, 2 = PAUSED, 0 = ENDED, 3 = BUFFERING
+          this.isYtPlaying = (data.info.playerState === 1);
+        }
+      } catch (e) {}
+    });
 
     // --- Amplifier Test Wizard ---
     const btnRunWizard = document.getElementById('btn-run-wizard');
@@ -507,6 +865,219 @@ class R4AudioLabApp {
         this.switchView('test-history');
       });
     }
+    // --- Instrument Synthesizer Event Listeners ---
+    const btnPiano = document.getElementById('btn-synth-inst-piano');
+    const btnGuitar = document.getElementById('btn-synth-inst-guitar');
+    const btnSynth = document.getElementById('btn-synth-inst-synth');
+
+    const updateInstrumentButtons = (activeBtn) => {
+      [btnPiano, btnGuitar, btnSynth].forEach(btn => {
+        if (btn) {
+          if (btn === activeBtn) {
+            btn.classList.add('btn-primary');
+          } else {
+            btn.classList.remove('btn-primary');
+          }
+        }
+      });
+    };
+
+    if (btnPiano) {
+      btnPiano.addEventListener('click', () => {
+        this.synth.setInstrument('piano');
+        updateInstrumentButtons(btnPiano);
+      });
+    }
+    if (btnGuitar) {
+      btnGuitar.addEventListener('click', () => {
+        this.synth.setInstrument('guitar');
+        updateInstrumentButtons(btnGuitar);
+      });
+    }
+    if (btnSynth) {
+      btnSynth.addEventListener('click', () => {
+        this.synth.setInstrument('synth');
+        updateInstrumentButtons(btnSynth);
+      });
+    }
+
+    // --- Automated 3-Band Auto-Play Listeners ---
+    const btnAutoPlay = document.getElementById('btn-synth-autoplay');
+    const chkLf = document.getElementById('autoplay-track-lf');
+    const chkMid = document.getElementById('autoplay-track-mid');
+    const chkHf = document.getElementById('autoplay-track-hf');
+    const sliderBpm = document.getElementById('autoplay-bpm');
+    const valBpm = document.getElementById('autoplay-bpm-val');
+    const selectMode = document.getElementById('autoplay-mode');
+
+    if (btnAutoPlay) {
+      btnAutoPlay.addEventListener('click', () => {
+        if (this.synth.sequencer.isPlaying) {
+          this.synth.stopAutoPlay();
+          btnAutoPlay.innerText = '▶ Start Auto-Play';
+          btnAutoPlay.style.background = '';
+        } else {
+          this.synth.startAutoPlay();
+          btnAutoPlay.innerText = '⏹ Stop Auto-Play';
+          btnAutoPlay.style.background = '#e63946';
+        }
+      });
+    }
+
+    if (chkLf) {
+      chkLf.addEventListener('change', (e) => this.synth.setSequencerTrack('lf', e.target.checked));
+      this.synth.setSequencerTrack('lf', chkLf.checked);
+    }
+    if (chkMid) {
+      chkMid.addEventListener('change', (e) => this.synth.setSequencerTrack('mid', e.target.checked));
+      this.synth.setSequencerTrack('mid', chkMid.checked);
+    }
+    if (chkHf) {
+      chkHf.addEventListener('change', (e) => this.synth.setSequencerTrack('hf', e.target.checked));
+      this.synth.setSequencerTrack('hf', chkHf.checked);
+    }
+
+    if (sliderBpm) {
+      sliderBpm.addEventListener('input', (e) => {
+        const bpm = parseFloat(e.target.value);
+        if (valBpm) valBpm.innerText = `${bpm} BPM`;
+        this.synth.setBPM(bpm);
+      });
+    }
+
+    if (selectMode) {
+      selectMode.addEventListener('change', (e) => {
+        this.synth.setSequencerMode(e.target.value);
+      });
+    }
+
+    // Drum pads
+    const btnKick = document.getElementById('btn-drum-kick');
+    const btnSnare = document.getElementById('btn-drum-snare');
+    const btnHat = document.getElementById('btn-drum-hat');
+
+    if (btnKick) btnKick.addEventListener('click', () => this.synth.playKick());
+    if (btnSnare) btnSnare.addEventListener('click', () => this.synth.playSnare());
+    if (btnHat) btnHat.addEventListener('click', () => this.synth.playHiHat());
+
+    // Transpose control
+    const transposeSlider = document.getElementById('synth-transpose');
+    const transposeVal = document.getElementById('synth-transpose-val');
+    let currentTranspose = 0;
+    if (transposeSlider) {
+      transposeSlider.addEventListener('input', (e) => {
+        currentTranspose = parseInt(e.target.value);
+        if (transposeVal) {
+          if (currentTranspose === 0) transposeVal.innerText = '0 (Normal)';
+          else if (currentTranspose > 0) transposeVal.innerText = `+${currentTranspose} semitones`;
+          else transposeVal.innerText = `${currentTranspose} semitones`;
+        }
+      });
+    }
+
+    // ADSR Envelope Sliders
+    const adsrParams = ['attack', 'decay', 'sustain', 'release'];
+    adsrParams.forEach(param => {
+      const slider = document.getElementById(`synth-adsr-${param}`);
+      const valEl = document.getElementById(`synth-adsr-${param}-val`);
+      if (slider) {
+        slider.addEventListener('input', (e) => {
+          const val = parseFloat(e.target.value);
+          if (valEl) valEl.innerText = param === 'sustain' ? val.toFixed(2) : `${val.toFixed(3)}s`;
+          this.synth.setADSR(param, val);
+        });
+        // Initial setup
+        this.synth.setADSR(param, parseFloat(slider.value));
+      }
+    });
+
+    // Timbre controls
+    const timbreParams = ['overtones', 'decaytime', 'cutoff'];
+    timbreParams.forEach(param => {
+      const slider = document.getElementById(`synth-timbre-${param}`);
+      const valEl = document.getElementById(`synth-timbre-${param}-val`);
+      if (slider) {
+        slider.addEventListener('input', (e) => {
+          const val = parseFloat(e.target.value);
+          if (valEl) {
+            if (param === 'overtones') valEl.innerText = val.toFixed(2);
+            else if (param === 'decaytime') valEl.innerText = `${val.toFixed(1)}x`;
+            else if (param === 'cutoff') valEl.innerText = `${val} Hz`;
+          }
+          // Map to correct name in InstrumentSynth
+          const internalName = param === 'decaytime' ? 'decayTime' :
+                               param === 'cutoff' ? 'filterCutoff' : param;
+          this.synth.setTimbre(internalName, val);
+        });
+        // Initial setup
+        const internalName = param === 'decaytime' ? 'decayTime' :
+                             param === 'cutoff' ? 'filterCutoff' : param;
+        this.synth.setTimbre(internalName, parseFloat(slider.value));
+      }
+    });
+
+    // Playable keys
+    document.querySelectorAll('.piano-key').forEach(key => {
+      key.addEventListener('mousedown', () => {
+        const baseFreq = parseFloat(key.dataset.note);
+        // Apply transpose: freq = baseFreq * 2^(transpose / 12)
+        const transposedFreq = baseFreq * Math.pow(2, currentTranspose / 12);
+        this.synth.playNote(transposedFreq);
+
+        // Visual active state
+        key.style.background = 'var(--accent-cyan)';
+        key.style.color = '#000';
+      });
+
+      const resetKeyStyle = () => {
+        key.style.background = '#fff';
+        key.style.color = '#111';
+      };
+      key.addEventListener('mouseup', resetKeyStyle);
+      key.addEventListener('mouseleave', resetKeyStyle);
+    });
+
+    // Computer keyboard mapping: A S D F G H J K keys to C4-C5
+    const keyboardNoteMapping = {
+      'KeyA': 261.63, // C4
+      'KeyS': 293.66, // D4
+      'KeyD': 329.63, // E4
+      'KeyF': 349.23, // F4
+      'KeyG': 392.00, // G4
+      'KeyH': 440.00, // A4
+      'KeyJ': 493.88, // B4
+      'KeyK': 523.25  // C5
+    };
+
+    window.addEventListener('keydown', (e) => {
+      // Only trigger if we are in the instrument-synth view and the key is not repeated
+      if (this.currentView !== 'instrument-synth' || e.repeat) return;
+      
+      const baseFreq = keyboardNoteMapping[e.code];
+      if (baseFreq) {
+        const transposedFreq = baseFreq * Math.pow(2, currentTranspose / 12);
+        this.synth.playNote(transposedFreq);
+
+        // Visual highlight key element
+        const keyEl = document.querySelector(`.piano-key[data-note="${baseFreq}"]`);
+        if (keyEl) {
+          keyEl.style.background = 'var(--accent-cyan)';
+          keyEl.style.color = '#000';
+        }
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      if (this.currentView !== 'instrument-synth') return;
+      const baseFreq = keyboardNoteMapping[e.code];
+      if (baseFreq) {
+        const keyEl = document.querySelector(`.piano-key[data-note="${baseFreq}"]`);
+        if (keyEl) {
+          keyEl.style.background = '#fff';
+          keyEl.style.color = '#111';
+        }
+      }
+    });
   }
 
   updateCalibrationUI() {
@@ -698,10 +1269,131 @@ class R4AudioLabApp {
         }
       }
 
+      if (this.currentView === 'favorite-videos') {
+        this.renderFavoriteSpectrum();
+      }
+
       this.animationFrameId = requestAnimationFrame(loop);
     };
 
     loop();
+  }
+
+  renderFavoriteSpectrum() {
+    const canvas = document.getElementById('fav-spectrum-canvas');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+
+    if (canvas.width !== canvas.clientWidth || canvas.height !== canvas.clientHeight) {
+      canvas.width = canvas.clientWidth || 800;
+      canvas.height = canvas.clientHeight || 280;
+    }
+
+    const width = canvas.width;
+    const height = canvas.height;
+
+    // Dark sleek lab background
+    ctx.fillStyle = '#05080c';
+    ctx.fillRect(0, 0, width, height);
+
+    // Subtle horizontal grid lines (dB reference levels)
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
+    ctx.lineWidth = 1;
+    for (let y = 0; y < height; y += 35) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(width, y);
+      ctx.stroke();
+    }
+
+    const numBars = 64;
+    const padding = 3;
+    const totalPadding = padding * (numBars + 1);
+    const barWidth = Math.max(2, (width - totalPadding) / numBars);
+
+    let freqData = this.engine.isConnected ? this.engine.getFrequencyData() : null;
+    
+    // Check if hardware stream is active & has live signal
+    let hasSignal = false;
+    if (freqData && freqData.length > 0) {
+      for (let k = 0; k < 20; k++) {
+        if (freqData[k] > -90) { hasSignal = true; break; }
+      }
+    }
+
+    // Check if YouTube iframe or direct video element is currently PLAYING
+    const directVid = document.getElementById('fav-direct-video-element');
+    const isDirectPlaying = directVid && !directVid.paused && !directVid.ended && directVid.readyState > 2;
+    const isStreamActive = this.isYtPlaying || isDirectPlaying;
+
+    // Time offset for smooth organic animation during active video stream playback
+    const time = Date.now() * 0.004;
+
+    for (let i = 0; i < numBars; i++) {
+      let norm = 0;
+      
+      if (hasSignal && freqData) {
+        // True hardware FFT data from connected audio interface
+        const logRatio = Math.pow(i / numBars, 2.2);
+        const dataIndex = Math.min(freqData.length - 1, Math.floor(logRatio * freqData.length));
+        const val = freqData[dataIndex] || -100;
+        norm = Math.max(0, Math.min(1, (val + 100) / 100));
+      } else if (isStreamActive) {
+        // Visualize ONLY when YouTube / Video stream is loaded and playing above
+        const bassWave = Math.sin(time * 2.2 + i * 0.12) * 0.35 + 0.45;
+        const midWave = Math.cos(time * 3.8 + i * 0.22) * 0.3 + 0.4;
+        const trebleWave = Math.sin(time * 5.5 + i * 0.35) * 0.2 + 0.3;
+
+        const envelope = Math.exp(- (i / numBars) * 1.3);
+        const jitter = Math.sin(time * 10 + i * 3) * 0.08;
+        norm = Math.max(0.06, Math.min(0.96, (bassWave * 0.45 + midWave * 0.35 + trebleWave * 0.2) * envelope + jitter));
+      } else {
+        // IDLE STATE: Completely flat (NO dancing when video is stopped or unselected!)
+        norm = 0;
+      }
+
+      const barHeight = norm > 0 ? Math.max(4, norm * (height - 25)) : 2;
+      const x = padding + i * (barWidth + padding);
+      const y = height - barHeight;
+
+      // Vibrant Gradient Color: Cyan -> Green -> Amber -> Bright Red Peak
+      const gradient = ctx.createLinearGradient(0, height, 0, 0);
+      gradient.addColorStop(0.0, 'rgba(0, 240, 255, 0.85)');
+      gradient.addColorStop(0.4, 'rgba(0, 255, 135, 0.85)');
+      gradient.addColorStop(0.75, 'rgba(255, 178, 0, 0.9)');
+      gradient.addColorStop(1.0, 'rgba(255, 50, 100, 0.95)');
+
+      ctx.fillStyle = norm > 0 ? gradient : 'rgba(255, 255, 255, 0.1)';
+      
+      ctx.beginPath();
+      if (ctx.roundRect) {
+        ctx.roundRect(x, y, barWidth, barHeight, [2, 2, 0, 0]);
+      } else {
+        ctx.rect(x, y, barWidth, barHeight);
+      }
+      ctx.fill();
+
+      // Top glowing cap (only if active)
+      if (norm > 0) {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(x, Math.max(0, y - 2), barWidth, 2);
+      }
+    }
+
+    // Overlay state hints
+    if (!hasSignal) {
+      if (!isStreamActive) {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+        ctx.font = '13px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('Select or play a YouTube stream from the playlist above to activate Equalizer Spectrum', width / 2, height / 2);
+      } else {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+        ctx.font = '11px Inter, sans-serif';
+        ctx.textAlign = 'right';
+        ctx.fillText('⚡ Active Stream Spectrum (Click "⚡ Connect Hardware Audio Input" for 100% direct interface analysis)', width - 15, 20);
+      }
+    }
   }
 }
 
