@@ -6,6 +6,7 @@ R4 AudioLab is a practical, browser-based laboratory tool designed for audio amp
 
 ## Features
 
+- **Two-Way Speaker & Acoustic Lab**: Simultaneous signal transmission & microphone acoustic response testing with 4 live visualizers (Source Waveform, Received Waveform, Frequency Response Transfer Curve, and Acoustic FFT Spectrum).
 - **Real-Time Oscilloscope**: Time-domain waveform visualizer with freeze capability.
 - **Spectrum FFT Analyzer**: Logarithmic frequency spectrum visualizer (20 Hz - 20 kHz) with configurable FFT sizes.
 - **Signal Generator**: Synthesizes Sine, Square, Triangle, Sawtooth, White Noise, and Pink Noise.

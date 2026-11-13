@@ -493,3 +493,11 @@ canvas {
   .sidebar { width: 100%; height: auto; }
   .grid-2 { grid-template-columns: 1fr; }
 }
+
+/* Speaker & Acoustic Lab Tab & Badge Styles */
+.active-mode {
+  border-color: var(--accent-cyan) !important;
+  color: var(--accent-cyan) !important;
+  background-color: rgba(0, 240, 255, 0.12) !important;
+  font-weight: 600;
+}

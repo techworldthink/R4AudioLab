@@ -13,6 +13,7 @@ import { AuxiliaryAnalyzers } from './aux-analyzers.js';
 import { StorageManager } from './storage.js';
 import { InstrumentSynth } from './instrument-synth.js';
 import { SoundSimulator } from './sound-simulator.js';
+import { SpeakerTestAnalyzer } from './speaker-test.js';
 
 class R4AudioLabApp {
   constructor() {
@@ -23,6 +24,7 @@ class R4AudioLabApp {
     this.scope = null;
     this.fft = null;
     this.freqAnalyzer = null;
+    this.speakerTest = null;
 
     this.currentView = 'dashboard';
     this.animationFrameId = null;
@@ -85,6 +87,17 @@ class R4AudioLabApp {
     }
 
     // Refresh View Specific Controls
+    if (viewName === 'speaker-test' && this.speakerTest) {
+      setTimeout(() => this.speakerTest.resizeCanvases(), 50);
+    }
+    if (viewName !== 'speaker-test' && this.speakerTest && this.speakerTest.isPlaying) {
+      this.speakerTest.stopTone();
+      const btn = document.getElementById('spk-btn-toggle-tone');
+      if (btn) {
+        btn.textContent = '▶ Start Tone';
+        btn.className = 'btn btn-primary';
+      }
+    }
     if (viewName === 'favorite-videos') this.renderFavoriteVideos();
     if (viewName === 'calibration') this.updateCalibrationUI();
     if (viewName === 'test-history') this.renderTestHistory();
@@ -265,6 +278,10 @@ class R4AudioLabApp {
     }
 
     this.freqAnalyzer = new FrequencyResponseAnalyzer(this.engine, this.generator);
+
+    // Two-Way Speaker & Acoustic Lab Visualizer
+    this.speakerTest = new SpeakerTestAnalyzer(this.engine);
+    this.speakerTest.initCanvases();
   }
 
   async populateDeviceList() {
@@ -307,6 +324,12 @@ class R4AudioLabApp {
           document.getElementById('input-status-text').innerText = 'CONNECTED';
           document.getElementById('input-device-name').innerText = result.deviceInfo.label;
           document.getElementById('input-sample-rate').innerText = `${result.deviceInfo.sampleRate / 1000} kHz`;
+          const spkMicBtn = document.getElementById('spk-btn-connect-mic');
+          if (spkMicBtn) {
+            spkMicBtn.textContent = '✓ Mic Connected';
+            spkMicBtn.className = 'btn btn-cyan';
+          }
+          if (this.speakerTest) this.speakerTest.setupMicTap();
         } else {
           connectBtn.innerText = 'Connect Input';
           alert(`Connection Error: ${result.error}`);
@@ -1193,6 +1216,262 @@ class R4AudioLabApp {
         updateSimulatorBtnUI();
       });
     }
+
+    // --- Speaker & Acoustic Lab Event Listeners ---
+    this.setupSpeakerTestListeners();
+  }
+
+  setupSpeakerTestListeners() {
+    const btnToggleTone = document.getElementById('spk-btn-toggle-tone');
+    const btnRunSweep = document.getElementById('spk-btn-run-sweep');
+    const btnConnectMic = document.getElementById('spk-btn-connect-mic');
+    const btnFreeze = document.getElementById('spk-btn-freeze');
+    const btnClearCurve = document.getElementById('spk-btn-clear-curve');
+
+    const freqSlider = document.getElementById('spk-freq-slider');
+    const freqDisplay = document.getElementById('spk-freq-display');
+    const levelSlider = document.getElementById('spk-level-slider');
+    const levelDisplay = document.getElementById('spk-level-display');
+    const boostSlider = document.getElementById('spk-mic-boost-slider');
+    const boostDisplay = document.getElementById('spk-boost-display');
+    const waveformSelect = document.getElementById('spk-waveform-select');
+    const overlayToggle = document.getElementById('spk-toggle-overlay');
+
+    // Toggle Tone
+    if (btnToggleTone) {
+      btnToggleTone.addEventListener('click', async () => {
+        if (!this.speakerTest) return;
+        if (this.speakerTest.isPlaying) {
+          this.speakerTest.stopTone();
+          btnToggleTone.textContent = '▶ Start Tone';
+          btnToggleTone.className = 'btn btn-primary';
+        } else {
+          await this.speakerTest.startTone();
+          btnToggleTone.textContent = '⏹ Stop Tone';
+          btnToggleTone.className = 'btn btn-danger';
+        }
+      });
+    }
+
+    // Toggle Input Mode (Acoustic Simulation vs Physical Mic)
+    const btnInputMode = document.getElementById('spk-toggle-input-mode');
+    if (btnInputMode) {
+      btnInputMode.addEventListener('click', () => {
+        if (!this.speakerTest) return;
+        if (this.speakerTest.inputMode === 'simulation') {
+          this.speakerTest.inputMode = 'mic';
+          btnInputMode.textContent = 'Input: 🎤 Physical Microphone';
+          btnInputMode.style.borderColor = 'var(--accent-cyan)';
+          btnInputMode.style.color = 'var(--accent-cyan)';
+        } else {
+          this.speakerTest.inputMode = 'simulation';
+          btnInputMode.textContent = 'Input: 🔊 Acoustic Simulator (Test Mode)';
+          btnInputMode.style.borderColor = 'var(--accent-amber)';
+          btnInputMode.style.color = 'var(--accent-amber)';
+        }
+      });
+    }
+
+    // Connect / Enable Mic
+    if (btnConnectMic) {
+      btnConnectMic.addEventListener('click', async () => {
+        if (!this.speakerTest) return;
+        btnConnectMic.textContent = 'Connecting...';
+        btnConnectMic.disabled = true;
+
+        const devSelect = document.getElementById('input-device-select');
+        const deviceId  = devSelect ? devSelect.value : null;
+
+        const res = await this.speakerTest.connectMicrophone(deviceId);
+        btnConnectMic.disabled = false;
+
+        if (res.success) {
+          btnConnectMic.textContent = '✓ Mic Connected';
+          btnConnectMic.className   = 'btn btn-cyan';
+          this.speakerTest.inputMode = 'mic';
+          if (btnInputMode) {
+            btnInputMode.textContent = 'Input: 🎤 Physical Microphone';
+            btnInputMode.style.borderColor = 'var(--accent-cyan)';
+            btnInputMode.style.color       = 'var(--accent-cyan)';
+          }
+          // Also sync global UI top bar
+          const ind = document.getElementById('input-status-indicator');
+          const txt = document.getElementById('input-status-text');
+          if (ind) ind.classList.add('active');
+          if (txt) txt.textContent = 'CONNECTED';
+          const topBtn = document.getElementById('btn-connect-input');
+          if (topBtn) {
+            topBtn.innerText = 'Connected';
+            topBtn.classList.remove('btn-primary');
+            topBtn.classList.add('btn-cyan');
+          }
+          const devName = document.getElementById('input-device-name');
+          const sRate   = document.getElementById('input-sample-rate');
+          if (devName && this.engine.deviceInfo) devName.innerText = this.engine.deviceInfo.label;
+          if (sRate && this.engine.deviceInfo)   sRate.innerText   = `${this.engine.deviceInfo.sampleRate / 1000} kHz`;
+        } else {
+          btnConnectMic.textContent = '🎤 Connect Mic';
+          alert('Could not connect microphone: ' + res.error);
+        }
+      });
+    }
+
+    // Run Sweep
+    if (btnRunSweep) {
+      btnRunSweep.addEventListener('click', async () => {
+        if (!this.speakerTest) return;
+        if (this.speakerTest.isSweeping) {
+          this.speakerTest.cancelSweep();
+          btnRunSweep.textContent = '🚀 Run Sweep';
+          btnRunSweep.style.backgroundColor = 'var(--accent-blue)';
+        } else {
+          btnRunSweep.textContent = '⏹ Stop Sweep';
+          btnRunSweep.style.backgroundColor = 'var(--accent-red)';
+          let startF = 20, endF = 20000, dur = 6;
+          if (this.speakerTest.currentMode === 'bass') {
+            startF = 20; endF = 250; dur = 4;
+          } else if (this.speakerTest.currentMode === 'mid') {
+            startF = 250; endF = 4000; dur = 4;
+          } else if (this.speakerTest.currentMode === 'treble') {
+            startF = 4000; endF = 20000; dur = 4;
+          }
+          await this.speakerTest.runSweep(startF, endF, dur);
+          btnRunSweep.textContent = '🚀 Run Sweep';
+          btnRunSweep.style.backgroundColor = 'var(--accent-blue)';
+        }
+      });
+    }
+
+    // Freeze
+    if (btnFreeze) {
+      btnFreeze.addEventListener('click', () => {
+        if (!this.speakerTest) return;
+        this.speakerTest.isFrozen = !this.speakerTest.isFrozen;
+        btnFreeze.textContent = this.speakerTest.isFrozen ? '▶ Resume' : '❄ Freeze';
+        btnFreeze.style.borderColor = this.speakerTest.isFrozen ? 'var(--accent-cyan)' : 'var(--border-color)';
+      });
+    }
+
+    // Clear Curve
+    if (btnClearCurve) {
+      btnClearCurve.addEventListener('click', () => {
+        if (this.speakerTest) this.speakerTest.clearCurve();
+      });
+    }
+
+    // Auto-Scale Toggle on Graph 2
+    const btnAutoGain = document.getElementById('spk-toggle-autogain');
+    if (btnAutoGain) {
+      btnAutoGain.addEventListener('click', () => {
+        if (!this.speakerTest) return;
+        this.speakerTest.autoGainEnabled = !this.speakerTest.autoGainEnabled;
+        btnAutoGain.textContent = this.speakerTest.autoGainEnabled ? 'Auto-Scale: ON' : 'Auto-Scale: OFF';
+        btnAutoGain.style.borderColor = this.speakerTest.autoGainEnabled ? 'var(--accent-amber)' : 'var(--border-color)';
+        btnAutoGain.style.color = this.speakerTest.autoGainEnabled ? 'var(--accent-amber)' : 'var(--text-muted)';
+      });
+    }
+
+    // Frequency Slider
+    if (freqSlider && freqDisplay) {
+      freqSlider.addEventListener('input', (e) => {
+        const val = parseFloat(e.target.value);
+        freqDisplay.textContent = `${val} Hz`;
+        if (this.speakerTest) this.speakerTest.setFrequency(val);
+      });
+    }
+
+    // Quick Freq Buttons
+    document.querySelectorAll('.spk-quick-freq').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const freq = parseFloat(btn.dataset.freq);
+        if (freqSlider) freqSlider.value = freq;
+        if (freqDisplay) freqDisplay.textContent = `${freq} Hz`;
+        if (this.speakerTest) {
+          this.speakerTest.setFrequency(freq);
+          if (!this.speakerTest.isPlaying) {
+            this.speakerTest.startTone(freq);
+            if (btnToggleTone) {
+              btnToggleTone.textContent = '⏹ Stop Tone';
+              btnToggleTone.className = 'btn btn-danger';
+            }
+          }
+        }
+      });
+    });
+
+    // Waveform Select
+    if (waveformSelect) {
+      waveformSelect.addEventListener('change', (e) => {
+        if (this.speakerTest) this.speakerTest.setWaveform(e.target.value);
+      });
+    }
+
+    // Output Level Slider
+    if (levelSlider && levelDisplay) {
+      levelSlider.addEventListener('input', (e) => {
+        const val = parseFloat(e.target.value);
+        levelDisplay.textContent = `${val.toFixed(1)} dBFS`;
+        if (this.speakerTest) this.speakerTest.setLevel(val);
+      });
+    }
+
+    // Mic Gain Boost Slider
+    if (boostSlider && boostDisplay) {
+      boostSlider.addEventListener('input', (e) => {
+        const val = parseFloat(e.target.value);
+        boostDisplay.textContent = `${val.toFixed(1)}x`;
+        if (this.speakerTest) this.speakerTest.setMicBoost(val);
+      });
+    }
+
+    // Overlay Waves Toggle
+    if (overlayToggle) {
+      overlayToggle.addEventListener('change', (e) => {
+        if (this.speakerTest) this.speakerTest.overlayWaves = e.target.checked;
+      });
+    }
+
+    // Test Mode Tabs
+    const modeButtons = [
+      { id: 'spk-mode-single', mode: 'single', freq: 1000, wave: 'sine' },
+      { id: 'spk-mode-sweep', mode: 'sweep', freq: 1000, wave: 'sine' },
+      { id: 'spk-mode-bass', mode: 'bass', freq: 80, wave: 'sine' },
+      { id: 'spk-mode-mid', mode: 'mid', freq: 1000, wave: 'sine' },
+      { id: 'spk-mode-treble', mode: 'treble', freq: 8000, wave: 'sine' },
+      { id: 'spk-mode-pink', mode: 'pink', freq: 'Pink Noise', wave: 'pink_noise' }
+    ];
+
+    modeButtons.forEach(m => {
+      const el = document.getElementById(m.id);
+      if (el) {
+        el.addEventListener('click', () => {
+          modeButtons.forEach(other => {
+            const oEl = document.getElementById(other.id);
+            if (oEl) {
+              oEl.classList.remove('active-mode');
+              oEl.style.borderColor = 'var(--border-color)';
+              oEl.style.color = 'var(--text-muted)';
+              oEl.style.fontWeight = 'normal';
+            }
+          });
+          el.classList.add('active-mode');
+          el.style.borderColor = 'var(--accent-cyan)';
+          el.style.color = 'var(--accent-cyan)';
+          el.style.fontWeight = '600';
+
+          if (this.speakerTest) {
+            this.speakerTest.currentMode = m.mode;
+            if (typeof m.freq === 'number') {
+              if (freqSlider) freqSlider.value = m.freq;
+              if (freqDisplay) freqDisplay.textContent = `${m.freq} Hz`;
+              this.speakerTest.setFrequency(m.freq);
+            }
+            if (waveformSelect) waveformSelect.value = m.wave;
+            this.speakerTest.setWaveform(m.wave);
+          }
+        });
+      }
+    });
   }
 
   updateCalibrationUI() {
@@ -1303,6 +1582,9 @@ class R4AudioLabApp {
   startRenderLoop() {
     const loop = () => {
       // 1. Render Active Visualizer
+      if (this.currentView === 'speaker-test') {
+        if (this.speakerTest) this.speakerTest.render();
+      }
       if (this.currentView === 'oscilloscope' || this.currentView === 'dashboard') {
         if (this.scope) this.scope.render();
         if (this.scopeMain) this.scopeMain.render();

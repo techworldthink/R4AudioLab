@@ -19,6 +19,8 @@ export class AudioEngine {
     // Buffer arrays for FFT and Oscilloscope processing
     this.timeData = null;
     this.freqData = null;
+    this.muteSinkNode = null;
+    this.dummyProcessor = null;
   }
 
   async initAudioContext() {
@@ -52,17 +54,8 @@ export class AudioEngine {
       this.disconnectInput();
 
       const constraints = {
-        audio: {
-          echoCancellation: false,
-          autoGainControl: false,
-          noiseSuppression: false,
-          latency: 0
-        }
+        audio: deviceId ? { deviceId: { exact: deviceId } } : true
       };
-
-      if (deviceId) {
-        constraints.audio.deviceId = { exact: deviceId };
-      }
 
       this.inputStream = await navigator.mediaDevices.getUserMedia(constraints);
       this.inputSourceNode = this.audioCtx.createMediaStreamSource(this.inputStream);
@@ -73,6 +66,26 @@ export class AudioEngine {
       this.analyserNode.smoothingTimeConstant = 0.4;
 
       this.inputSourceNode.connect(this.analyserNode);
+
+      // Force Chromium/PulseAudio to pump real hardware mic frames without audio feedback
+      if (this.dummyProcessor) {
+        try { this.dummyProcessor.disconnect(); } catch(e){}
+        this.dummyProcessor = null;
+      }
+      try {
+        this.dummyProcessor = this.audioCtx.createScriptProcessor(2048, 1, 1);
+        this.dummyProcessor.onaudioprocess = (e) => {
+          // Touch input buffer so browser C++ optimizer cannot prune the microphone input
+          const inData = e.inputBuffer.getChannelData(0);
+          if (inData.length > 0) {
+            // Keep pipeline active
+          }
+        };
+        this.inputSourceNode.connect(this.dummyProcessor);
+        this.dummyProcessor.connect(this.audioCtx.destination);
+      } catch (e) {
+        console.warn('ScriptProcessor keep-alive fallback:', e);
+      }
 
       // Setup data buffers
       this.timeData = new Float32Array(this.analyserNode.fftSize);
@@ -111,6 +124,14 @@ export class AudioEngine {
     if (this.inputSourceNode) {
       try { this.inputSourceNode.disconnect(); } catch(e){}
       this.inputSourceNode = null;
+    }
+    if (this.muteSinkNode) {
+      try { this.muteSinkNode.disconnect(); } catch(e){}
+      this.muteSinkNode = null;
+    }
+    if (this.dummyProcessor) {
+      try { this.dummyProcessor.disconnect(); } catch(e){}
+      this.dummyProcessor = null;
     }
     this.isConnected = false;
     this.deviceInfo = { label: 'Disconnected', sampleRate: 0, channels: 0 };

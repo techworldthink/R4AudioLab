@@ -62,6 +62,10 @@
         </a>
 
         <div class="nav-group-title">Measurements</div>
+        <a class="nav-item" data-view="speaker-test">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+          Speaker & Acoustic Lab
+        </a>
         <a class="nav-item" data-view="frequency-response">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 17l6-6 4 4 8-8"/></svg>
           Frequency Response
@@ -905,6 +909,221 @@
           </div>
           <div class="canvas-container" style="height: 420px;">
             <canvas id="fft-canvas-main"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <!-- View: SPEAKER & ACOUSTIC LAB (SOURCE VS RESPONSE) -->
+      <section id="view-speaker-test" class="view-container">
+        <!-- Control Header & Test Modes Card -->
+        <div class="card" style="margin-bottom: 20px; border-top: 3px solid var(--accent-cyan);">
+          <div class="card-header" style="flex-wrap: wrap; gap: 12px;">
+            <div>
+              <span class="card-title" style="font-size: 1.1rem; display: flex; align-items: center; gap: 8px;">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--accent-cyan)" stroke-width="2"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+                Two-Way Speaker & Acoustic Lab (Source vs Response)
+              </span>
+              <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 3px;">
+                Simultaneous audio signal transmission & microphone acoustic response analysis
+              </div>
+            </div>
+            <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+              <span id="spk-status-badge" class="card-badge badge-calibrated">READY</span>
+              <button id="spk-toggle-input-mode" class="btn btn-preset" style="padding: 6px 12px; font-size: 0.82rem; font-weight: 600; border-color: var(--accent-cyan); color: var(--accent-cyan); cursor: pointer;" title="Toggle between Physical Microphone and Acoustic Simulation">Input: 🎤 Physical Microphone</button>
+              <button id="spk-btn-connect-mic" class="btn btn-cyan" style="padding: 6px 12px; font-size: 0.85rem;">🎤 Connect / Enable Mic</button>
+              <button id="spk-btn-toggle-tone" class="btn btn-primary" style="padding: 6px 14px; font-size: 0.85rem;">▶ Start Tone</button>
+              <button id="spk-btn-run-sweep" class="btn btn-primary" style="padding: 6px 14px; font-size: 0.85rem; background-color: var(--accent-blue);">🚀 Run Sweep</button>
+              <button id="spk-btn-freeze" class="btn btn-preset" style="padding: 6px 10px;">❄ Freeze</button>
+              <button id="spk-btn-clear-curve" class="btn btn-preset" style="padding: 6px 10px;">↺ Clear Curve</button>
+            </div>
+          </div>
+
+          <!-- Mode Selector Tabs -->
+          <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--border-color);">
+            <button id="spk-mode-single" class="btn btn-preset active-mode" style="border-color: var(--accent-cyan); color: var(--accent-cyan); font-weight: 600;">Single Frequency</button>
+            <button id="spk-mode-sweep" class="btn btn-preset">Full Sweep (20Hz–20kHz)</button>
+            <button id="spk-mode-bass" class="btn btn-preset">Bass Test (20–250Hz)</button>
+            <button id="spk-mode-mid" class="btn btn-preset">Midrange Test (250–4kHz)</button>
+            <button id="spk-mode-treble" class="btn btn-preset">Treble Test (4k–20kHz)</button>
+            <button id="spk-mode-pink" class="btn btn-preset">Pink Noise (Acoustic RTA)</button>
+          </div>
+
+          <!-- Parameter Controls Grid -->
+          <div class="grid-4" style="align-items: flex-start;">
+            <!-- Frequency Control -->
+            <div class="form-group" style="margin-bottom: 0;">
+              <label for="spk-freq-slider">Test Frequency: <strong id="spk-freq-display" style="color: var(--accent-cyan); font-family: var(--font-mono);">1000 Hz</strong></label>
+              <input type="range" id="spk-freq-slider" min="20" max="20000" step="1" value="1000" class="form-control" style="cursor: pointer;">
+              <div class="preset-bar">
+                <button class="btn-preset spk-quick-freq" data-freq="40">40Hz</button>
+                <button class="btn-preset spk-quick-freq" data-freq="80">80Hz</button>
+                <button class="btn-preset spk-quick-freq" data-freq="250">250Hz</button>
+                <button class="btn-preset spk-quick-freq" data-freq="1000">1kHz</button>
+                <button class="btn-preset spk-quick-freq" data-freq="3500">3.5k</button>
+                <button class="btn-preset spk-quick-freq" data-freq="10000">10k</button>
+              </div>
+            </div>
+
+            <!-- Waveform Type -->
+            <div class="form-group" style="margin-bottom: 0;">
+              <label for="spk-waveform-select">Generated Waveform</label>
+              <select id="spk-waveform-select" class="form-control">
+                <option value="sine">Sine Wave (Recommended)</option>
+                <option value="triangle">Triangle Wave</option>
+                <option value="square">Square Wave</option>
+                <option value="pink_noise">Pink Noise</option>
+                <option value="white_noise">White Noise</option>
+              </select>
+              <div style="margin-top: 10px;">
+                <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; color: var(--text-muted); font-size: 0.82rem;">
+                  <input type="checkbox" id="spk-toggle-overlay" style="cursor: pointer;">
+                  Overlay Source Wave on Mic Wave
+                </label>
+              </div>
+            </div>
+
+            <!-- Output Level -->
+            <div class="form-group" style="margin-bottom: 0;">
+              <label for="spk-level-slider">Output Level: <strong id="spk-level-display" style="color: var(--accent-cyan); font-family: var(--font-mono);">-12.0 dBFS</strong></label>
+              <input type="range" id="spk-level-slider" min="-40" max="0" step="1" value="-12" class="form-control" style="cursor: pointer;">
+              <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 8px;">
+                Signal level sent to amplifier / speaker
+              </div>
+            </div>
+
+            <!-- Mic Input Gain Boost -->
+            <div class="form-group" style="margin-bottom: 0;">
+              <label for="spk-mic-boost-slider">Mic Gain Boost: <strong id="spk-boost-display" style="color: var(--accent-amber); font-family: var(--font-mono);">1.0x</strong></label>
+              <input type="range" id="spk-mic-boost-slider" min="0.5" max="5.0" step="0.1" value="1.0" class="form-control" style="cursor: pointer;">
+              <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 8px;">
+                Boosts quiet laptop/phone mic capture
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Real-Time Comparison Metrics Grid -->
+        <div class="grid-4" style="margin-bottom: 20px;">
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title">Generated Signal</span>
+              <span class="card-badge badge-realtime" style="background: rgba(0,240,255,0.15); color: var(--accent-cyan); border-color: var(--accent-cyan);">SOURCE</span>
+            </div>
+            <div id="spk-val-gen" class="card-value" style="font-size: 1.15rem; color: var(--accent-cyan);">1000 <span class="card-unit">Hz</span> • -12.0 <span class="card-unit">dBFS</span></div>
+            <div class="card-unit">Clean Web Audio Reference Feed</div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title">Microphone Level</span>
+              <span class="card-badge badge-realtime" style="background: rgba(255,170,0,0.15); color: var(--accent-amber); border-color: var(--accent-amber);">RECEIVED</span>
+            </div>
+            <div id="spk-val-spl" class="card-value" style="font-size: 1.15rem; color: var(--accent-amber);">-120 <span class="card-unit">dBFS</span></div>
+            <div class="meter-bar" style="margin: 6px 0;">
+              <div id="spk-meter-fill" class="meter-fill" style="width: 0%;"></div>
+            </div>
+            <div id="spk-mic-status-text" class="card-unit" style="font-size: 0.78rem;">No audio detected (< -80 dBFS)</div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title">Transfer Gain / Loss</span>
+              <span class="card-badge badge-estimated">DELTA</span>
+            </div>
+            <div id="spk-val-delta" class="card-value" style="font-size: 1.15rem;">0.0 <span class="card-unit">dB</span></div>
+            <div class="card-unit">Relative Acoustic Transfer (Rec - Gen)</div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title">Acoustic Distortion</span>
+              <span class="card-badge badge-estimated">THD EST</span>
+            </div>
+            <div id="spk-val-thd" class="card-value" style="font-size: 1.15rem;">0.00 <span class="card-unit">%</span></div>
+            <div class="card-unit">Speaker Harmonics & Room Reflection</div>
+          </div>
+        </div>
+
+        <!-- Four Live Visualizer Canvases Grid (2x2) -->
+        <div class="grid-2" style="margin-bottom: 20px;">
+          <!-- Graph 1: Generated Source Waveform -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <span class="card-title" style="color: var(--accent-cyan);">Graph 1: Generated Source Waveform</span>
+                <div style="font-size: 0.75rem; color: var(--text-muted);">Electrical signal sent to amplifier / speaker</div>
+              </div>
+              <span class="card-badge badge-realtime" style="background: rgba(0,240,255,0.1); color: var(--accent-cyan); border-color: var(--accent-cyan);">CH 1: OUT</span>
+            </div>
+            <div class="canvas-container" style="height: 220px;">
+              <canvas id="spk-source-wave-canvas"></canvas>
+            </div>
+          </div>
+
+          <!-- Graph 2: Received Mic Waveform -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <span class="card-title" style="color: var(--accent-amber);">Graph 2: Received Acoustic Waveform</span>
+                <div style="font-size: 0.75rem; color: var(--text-muted);">Physical sound radiated by speaker into room</div>
+              </div>
+              <div style="display: flex; gap: 6px; align-items: center;">
+                <button id="spk-toggle-autogain" class="btn btn-preset" style="padding: 3px 8px; font-size: 0.75rem; border-color: var(--accent-amber); color: var(--accent-amber); cursor: pointer;">Auto-Scale: ON</button>
+                <span class="card-badge badge-realtime" style="background: rgba(255,170,0,0.1); color: var(--accent-amber); border-color: var(--accent-amber);">CH 2: MIC</span>
+              </div>
+            </div>
+            <div class="canvas-container" style="height: 220px;">
+              <canvas id="spk-mic-wave-canvas"></canvas>
+            </div>
+          </div>
+
+          <!-- Graph 3: Transfer Function & Frequency Response Curve -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <span class="card-title" style="color: var(--accent-green-bright);">Graph 3: Frequency Response (dB vs Hz)</span>
+                <div style="font-size: 0.75rem; color: var(--text-muted);">--- Reference (0 dB) vs ─── Speaker acoustic response curve</div>
+              </div>
+              <span class="card-badge badge-calibrated">LOG 20Hz–20kHz</span>
+            </div>
+            <div class="canvas-container" style="height: 240px;">
+              <canvas id="spk-freq-curve-canvas"></canvas>
+            </div>
+          </div>
+
+          <!-- Graph 4: Live FFT Spectrum -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <span class="card-title" style="color: var(--accent-purple);">Graph 4: Live Acoustic FFT Spectrum</span>
+                <div style="font-size: 0.75rem; color: var(--text-muted);">Mic frequency content, fundamental peak, harmonics, & room noise</div>
+              </div>
+              <span class="card-badge badge-realtime">RTA SPECTRUM</span>
+            </div>
+            <div class="canvas-container" style="height: 240px;">
+              <canvas id="spk-fft-spectrum-canvas"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Acoustic Hardware Setup & Measurement Guide -->
+        <div class="card" style="border-left: 4px solid var(--accent-blue);">
+          <div class="card-header">
+            <span class="card-title">Speaker Testing & Microphone Setup Guide</span>
+          </div>
+          <div class="grid-3" style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.6;">
+            <div>
+              <strong style="color: var(--text-main); display: block; margin-bottom: 4px;">1. Microphone Positioning</strong>
+              Place your test microphone 0.5 to 1 meter away from the speaker, aligned on-axis with the tweeter or mid-point. Avoid placing the mic directly against reflective desks or hard walls to reduce comb filtering.
+            </div>
+            <div>
+              <strong style="color: var(--text-main); display: block; margin-bottom: 4px;">2. Interpreting Waveforms</strong>
+              Compare Graph 1 and Graph 2. The acoustic wave will have phase shifts, slight shape changes, and room reverberation. Flattened wave peaks indicate amplifier or speaker driver clipping/distortion.
+            </div>
+            <div>
+              <strong style="color: var(--text-main); display: block; margin-bottom: 4px;">3. Bass & Treble Inspection</strong>
+              Use the <strong>Bass Test (20-250Hz)</strong> to check port tuning, woofer excursion limits, and cabinet buzzing. Use the <strong>Treble Test (4k-20kHz)</strong> to evaluate tweeter smoothness and crossover integration.
+            </div>
           </div>
         </div>
       </section>
