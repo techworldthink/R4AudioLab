@@ -7,12 +7,16 @@ R4 AudioLab is a practical, browser-based laboratory tool designed for audio amp
 ## Features
 
 - **Two-Way Speaker & Acoustic Lab**: Simultaneous signal transmission & microphone acoustic response testing with 4 live visualizers (Source Waveform, Received Waveform, Frequency Response Transfer Curve, and Acoustic FFT Spectrum).
-- **Real-Time Oscilloscope**: Time-domain waveform visualizer with freeze capability.
-- **Spectrum FFT Analyzer**: Logarithmic frequency spectrum visualizer (20 Hz - 20 kHz) with configurable FFT sizes.
-- **Signal Generator**: Synthesizes Sine, Square, Triangle, Sawtooth, White Noise, and Pink Noise.
-- **Automated Frequency Response**: Logarithmic frequency sweep generator with -3dB bandwidth calculations.
-- **THD & Harmonics Analyzer**: Real-time extraction of fundamental and 2nd - 5th harmonics.
-- **Voltage Calibration**: Calibrate audio interface dBFS levels to absolute Vrms readings.
+- **Thiele-Small (T/S) Parameter & Impedance Lab**: Logarithmic impedance magnitude |Z|(Ω) and electrical phase angle θ(°) sweep (10 Hz – 1 kHz). Extracts $F_s, R_e, Z_{max}, Q_{ms}, Q_{es}, Q_{ts}, V_{as}$, and computes optimal Sealed Box ($Q_{tc} = 0.707$) and Ported Box ($V_b, F_b$, duct dimensions) alignments.
+- **Export to Industry Standard Formats**: 1-click export to `.frd` (Frequency Response Data) and `.zma` (Impedance Data) compatible with VituixCAD, XSim, WinISD, and Room EQ Wizard.
+- **Impulse Response & Reflection Time-Gating**: Time-domain acoustic impulse & step response analyzer with an interactive reflection cutoff gate to generate quasi-anechoic response curves in untreated living rooms.
+- **3D Cumulative Spectral Decay (CSD / Waterfall)**: 3D perspective waterfall plot visualizing resonance decay, driver breakup modes, and enclosure ringing over time (0 to 25 ms).
+- **Speaker Rub & Buzz Defect Detector**: Stresses driver suspension with high-excursion sweep to detect voice coil rubbing, tinsel lead slap, or cabinet air leaks via high-order harmonic distortion (HOHD).
+- **THD+N vs Output Power / Level Sweep**: Sweeps generator output level from -50 dBFS to 0 dBFS to render Audio Science Review style curves and identify the 1.0% THD clipping knee.
+- **Intermodulation Distortion (IMD) Analyzer**: Dual-tone synthesis and analyzer supporting SMPTE/DIN (60 Hz + 7 kHz, 4:1) and CCIF/DFD (19 kHz + 20 kHz, 1:1) to evaluate harshness and modulation sidebands.
+- **Damping Factor & Amplifier Output Impedance ($Z_{out}$) Calculator**: Measures speaker cone control and back-EMF suppression using open-circuit vs loaded voltage divider calculations.
+- **1-Click Sound Card Loopback Calibration**: Eliminates audio interface ADC/DAC frequency deviations with automatic correction curves saved in LocalStorage.
+- **Real-Time Oscilloscope & FFT Analyzer**: Time-domain waveform visualizer and high-resolution logarithmic FFT spectrum (20 Hz - 20 kHz).
 - **Amplifier Test Wizard & History**: Protocol to run test sequences, save measurements to LocalStorage, compare amplifiers, and render print/PDF reports.
 
 ## Local Development & Usage

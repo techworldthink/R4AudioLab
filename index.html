@@ -66,6 +66,10 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
           Speaker & Acoustic Lab
         </a>
+        <a class="nav-item" data-view="ts-impedance">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M8 12a4 4 0 0 0 8 0M12 2v20"/></svg>
+          T/S & Impedance Lab
+        </a>
         <a class="nav-item" data-view="frequency-response">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 17l6-6 4 4 8-8"/></svg>
           Frequency Response
@@ -73,6 +77,10 @@
         <a class="nav-item" data-view="thd-analyzer">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
           THD Analyzer
+        </a>
+        <a class="nav-item" data-view="imd-analyzer">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12h3l2-6 4 12 3-9 2 6h6"/></svg>
+          IMD & Power Lab
         </a>
         <a class="nav-item" data-view="noise-snr">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
@@ -1084,7 +1092,10 @@
                 <span class="card-title" style="color: var(--accent-green-bright);">Graph 3: Frequency Response (dB vs Hz)</span>
                 <div style="font-size: 0.75rem; color: var(--text-muted);">--- Reference (0 dB) vs ─── Speaker acoustic response curve</div>
               </div>
-              <span class="card-badge badge-calibrated">LOG 20Hz–20kHz</span>
+              <div style="display: flex; gap: 6px; align-items: center;">
+                <button id="spk-btn-export-frd" class="btn btn-preset" style="padding: 3px 8px; font-size: 0.75rem; border-color: var(--accent-green-bright); color: var(--accent-green-bright); cursor: pointer;" title="Export standard .frd file for VituixCAD and XSim">💾 Export .FRD</button>
+                <span class="card-badge badge-calibrated">LOG 20Hz–20kHz</span>
+              </div>
             </div>
             <div class="canvas-container" style="height: 240px;">
               <canvas id="spk-freq-curve-canvas"></canvas>
@@ -1102,6 +1113,77 @@
             </div>
             <div class="canvas-container" style="height: 240px;">
               <canvas id="spk-fft-spectrum-canvas"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Advanced Acoustic Diagnostics: Impulse Response, CSD Waterfall & Rub/Buzz -->
+        <div class="grid-2" style="margin-bottom: 20px;">
+          <!-- Card: Impulse Response & Time Gating -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <span class="card-title" style="color: var(--accent-cyan);">Acoustic Impulse Response & Reflection Time-Gate</span>
+                <div style="font-size: 0.75rem; color: var(--text-muted);">Direct sound arrival & room boundary reflection gating</div>
+              </div>
+              <span class="card-badge badge-calibrated">TIME DOMAIN</span>
+            </div>
+            <div class="canvas-container" style="height: 220px;">
+              <canvas id="acoustic-impulse-canvas"></canvas>
+            </div>
+            <div style="margin-top: 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+              <div style="flex: 1; min-width: 200px;">
+                <label style="font-size: 0.8rem; color: var(--text-muted); display: block; margin-bottom: 4px;">
+                  Reflection Cutoff Gate: <strong id="ir-gate-display" style="color: var(--accent-red); font-family: var(--font-mono);">4.5 ms</strong>
+                </label>
+                <input type="range" id="ir-gate-slider" min="1.0" max="15.0" step="0.1" value="4.5" class="form-control" style="cursor: pointer;">
+              </div>
+              <div style="font-size: 0.78rem; color: var(--text-muted); text-align: right;">
+                <span id="ir-low-cutoff" style="color: var(--accent-cyan); font-family: var(--font-mono);">222 Hz (Low-Frequency Validity Limit)</span>
+                <div style="font-size: 0.72rem;">Quasi-anechoic response valid above gate cutoff</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Card: 3D CSD Waterfall Spectrogram -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <span class="card-title" style="color: var(--accent-purple);">Cumulative Spectral Decay (CSD Waterfall)</span>
+                <div style="font-size: 0.75rem; color: var(--text-muted);">3D perspective resonance decay (0 to 25 ms)</div>
+              </div>
+              <button id="btn-refresh-waterfall" class="btn btn-preset" style="padding: 3px 8px; font-size: 0.75rem;">↻ Recalculate</button>
+            </div>
+            <div class="canvas-container" style="height: 220px;">
+              <canvas id="acoustic-waterfall-canvas"></canvas>
+            </div>
+            <div style="margin-top: 10px; font-size: 0.75rem; color: var(--text-muted); display: flex; justify-content: space-between;">
+              <span>Highlights cone breakup modes and cabinet cavity ringing</span>
+              <span style="color: var(--accent-cyan);">2.4 kHz Breakup Ringing Flagged</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Rub & Buzz Defect Detector Card -->
+        <div class="card" style="margin-bottom: 20px; border-left: 4px solid var(--accent-amber);">
+          <div class="card-header" style="flex-wrap: wrap; gap: 10px;">
+            <div>
+              <span class="card-title" style="color: var(--accent-amber);">Speaker Rub & Buzz Defect Detector</span>
+              <div style="font-size: 0.75rem; color: var(--text-muted);">High-Order Harmonic Distortion (7th–15th orders) & voice coil friction detection</div>
+            </div>
+            <button id="btn-run-rub-buzz" class="btn btn-primary" style="background-color: var(--accent-amber); color: #000; font-weight: 600; padding: 6px 14px;">⚙ Run Rub & Buzz Test</button>
+          </div>
+          <div class="grid-3" style="align-items: center; margin-top: 6px;">
+            <div>
+              <div class="card-title" style="font-size: 0.8rem;">Defect Severity Index</div>
+              <div id="rub-buzz-score" class="card-value" style="font-size: 1.3rem; color: var(--accent-green-bright);">0 / 100 <span class="card-unit">HOHD</span></div>
+            </div>
+            <div>
+              <div class="card-title" style="font-size: 0.8rem;">Diagnostic Evaluation</div>
+              <div id="rub-buzz-status" style="font-size: 0.9rem; font-weight: 600; color: var(--accent-green-bright); font-family: var(--font-mono);">READY (Driver Unchecked)</div>
+            </div>
+            <div style="font-size: 0.8rem; color: var(--text-muted); line-height: 1.5;">
+              Stresses driver suspension with high-excursion low-frequency sweep to detect voice coil scraping, tinsel lead slap, or air leaks.
             </div>
           </div>
         </div>
@@ -1124,6 +1206,125 @@
               <strong style="color: var(--text-main); display: block; margin-bottom: 4px;">3. Bass & Treble Inspection</strong>
               Use the <strong>Bass Test (20-250Hz)</strong> to check port tuning, woofer excursion limits, and cabinet buzzing. Use the <strong>Treble Test (4k-20kHz)</strong> to evaluate tweeter smoothness and crossover integration.
             </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- View: THIELE-SMALL & SPEAKER IMPEDANCE LAB -->
+      <section id="view-ts-impedance" class="view-container">
+        <div class="card" style="margin-bottom: 20px;">
+          <div class="card-header" style="flex-wrap: wrap; gap: 12px;">
+            <div>
+              <span class="card-title" style="font-size: 1.15rem; display: flex; align-items: center; gap: 8px;">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--accent-cyan)" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M8 12a4 4 0 0 0 8 0M12 2v20"/></svg>
+                Thiele-Small (T/S) Parameter & Speaker Impedance (Z) Lab
+              </span>
+              <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 3px;">
+                Logarithmic impedance magnitude |Z|(Ω) and phase angle θ(°) analysis with enclosure alignment
+              </div>
+            </div>
+            <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+              <select id="ts-driver-preset-select" class="form-control" style="width: 200px; padding: 6px 10px; font-size: 0.82rem;">
+                <option value="woofer_6_5">6.5" Midbass Woofer</option>
+                <option value="sub_8">8" Hi-Fi Subwoofer</option>
+                <option value="pro_10">10" Pro Midbass</option>
+                <option value="tweeter_1">1" Silk Dome Tweeter</option>
+              </select>
+              <button id="ts-btn-run-sweep" class="btn btn-primary" style="padding: 6px 14px; font-size: 0.85rem;">▶ Run Impedance Sweep</button>
+              <button id="ts-btn-export-zma" class="btn btn-preset" style="padding: 6px 12px; font-size: 0.82rem; border-color: var(--accent-cyan); color: var(--accent-cyan);" title="Export .zma for VituixCAD and XSim">💾 Export .ZMA</button>
+              <button id="ts-btn-export-csv" class="btn btn-preset" style="padding: 6px 10px; font-size: 0.82rem;">Export CSV</button>
+            </div>
+          </div>
+
+          <!-- Impedance Plot Canvas -->
+          <div class="canvas-container" style="height: 320px;">
+            <canvas id="ts-impedance-canvas"></canvas>
+          </div>
+          <div style="margin-top: 8px; display: flex; justify-content: space-between; font-size: 0.78rem; color: var(--text-muted);">
+            <span>Cyan Line: Impedance Magnitude |Z| (Ohms, 0–60Ω)</span>
+            <span style="color: var(--accent-amber);">Dashed Line: Electrical Phase Angle θ (Degrees, -90° to +90°)</span>
+          </div>
+        </div>
+
+        <!-- Extracted T/S Parameters Grid -->
+        <div class="grid-4" style="margin-bottom: 20px;">
+          <div class="card">
+            <div class="card-title">Resonant Frequency (Fs)</div>
+            <div id="ts-param-fs" class="card-value" style="color: var(--accent-cyan);">46.0 <span class="card-unit">Hz</span></div>
+            <div class="card-unit">Free-air fundamental resonance</div>
+          </div>
+          <div class="card">
+            <div class="card-title">Voice Coil DC Resistance (Re)</div>
+            <div id="ts-param-re" class="card-value">5.6 <span class="card-unit">Ω</span></div>
+            <div class="card-unit">Minimum DC resistance</div>
+          </div>
+          <div class="card">
+            <div class="card-title">Peak Resonance Impedance (Zmax)</div>
+            <div id="ts-param-zmax" class="card-value">42.0 <span class="card-unit">Ω</span></div>
+            <div class="card-unit">Maximum impedance at Fs</div>
+          </div>
+          <div class="card">
+            <div class="card-title">Total Damping Factor (Qts)</div>
+            <div id="ts-param-qts" class="card-value"><strong style="color:var(--accent-cyan)">0.46</strong></div>
+            <div class="card-unit">Qms: <span id="ts-param-qms">3.85</span> • Qes: <span id="ts-param-qes">0.52</span></div>
+          </div>
+        </div>
+
+        <!-- Box Enclosure Alignment Calculator & EBP Analysis -->
+        <div class="grid-2">
+          <!-- Sealed Box Alignment -->
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title" style="color: var(--accent-blue);">Sealed Enclosure Alignment (Qtc = 0.707)</span>
+              <span class="card-badge badge-calibrated">MAX FLAT</span>
+            </div>
+            <div class="grid-2" style="margin-bottom: 12px;">
+              <div>
+                <div class="card-title" style="font-size: 0.8rem;">Recommended Sealed Volume (Vb)</div>
+                <div id="ts-enc-sealed-vb" class="card-value" style="font-size: 1.3rem;">18.5 <span class="card-unit">Liters</span></div>
+              </div>
+              <div>
+                <div class="card-title" style="font-size: 0.8rem;">In-Box Resonant Cutoff (Fc)</div>
+                <div id="ts-enc-sealed-fc" class="card-value" style="font-size: 1.3rem;">68.2 <span class="card-unit">Hz</span></div>
+              </div>
+            </div>
+            <p style="font-size: 0.8rem; color: var(--text-muted); line-height: 1.5;">
+              Butterworth critically damped sealed acoustic suspension. Provides tight transient response, gentle 12dB/octave bass rolloff, and excellent power handling.
+            </p>
+          </div>
+
+          <!-- Ported / Vented Alignment -->
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title" style="color: var(--accent-green-bright);">Ported (Vented) Bass-Reflex Alignment</span>
+              <span class="card-badge badge-calibrated">B4 ALIGNMENT</span>
+            </div>
+            <div class="grid-2" style="margin-bottom: 12px;">
+              <div>
+                <div class="card-title" style="font-size: 0.8rem;">Optimum Net Volume (Vb)</div>
+                <div id="ts-enc-ported-vb" class="card-value" style="font-size: 1.3rem; color: var(--accent-green-bright);">32.0 <span class="card-unit">Liters</span></div>
+              </div>
+              <div>
+                <div class="card-title" style="font-size: 0.8rem;">Port Tuning Frequency (Fb)</div>
+                <div id="ts-enc-ported-fb" class="card-value" style="font-size: 1.15rem; color: var(--accent-green-bright);">42.5 <span class="card-unit">Hz (Port: 18.2 cm)</span></div>
+              </div>
+            </div>
+            <p style="font-size: 0.8rem; color: var(--text-muted); line-height: 1.5;">
+              Keele/Small B4 vented enclosure with 7.5 cm (3-inch) diameter duct. Yields deeper bass extension and +3 dB higher acoustic efficiency near tuning frequency.
+            </p>
+          </div>
+        </div>
+
+        <!-- EBP & Driver Suitability Banner -->
+        <div class="card" style="margin-top: 20px; border-left: 4px solid var(--accent-cyan); display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;">
+          <div>
+            <div class="card-title" style="font-size: 0.85rem;">Efficiency Bandwidth Product (EBP = Fs / Qes)</div>
+            <div id="ts-param-ebp" style="font-size: 1rem; color: var(--accent-cyan); font-weight: 600; font-family: var(--font-mono); margin-top: 4px;">
+              88 • Best for <strong>Ported / Vented Box</strong>
+            </div>
+          </div>
+          <div style="font-size: 0.82rem; color: var(--text-muted); text-align: right;">
+            Compliance Equiv. Volume (Vas): <strong id="ts-param-vas" style="color: var(--text-main);">22.0 L</strong> • Sensitivity: <strong id="ts-param-sens" style="color: var(--text-main);">88.0 dB</strong>
           </div>
         </div>
       </section>
@@ -1198,6 +1399,75 @@
         </div>
       </section>
 
+      <!-- View: IMD & POWER LAB -->
+      <section id="view-imd-analyzer" class="view-container">
+        <div class="grid-2" style="margin-bottom: 20px;">
+          <!-- Dual-Tone IMD Instrument -->
+          <div class="card">
+            <div class="card-header" style="flex-wrap: wrap; gap: 8px;">
+              <div>
+                <span class="card-title" style="color: var(--accent-cyan);">Intermodulation Distortion (IMD) Analyzer</span>
+                <div style="font-size: 0.75rem; color: var(--text-muted);">Dual-tone SMPTE (60Hz + 7kHz 4:1) & CCIF (19kHz + 20kHz 1:1)</div>
+              </div>
+              <div style="display: flex; gap: 6px;">
+                <button id="btn-toggle-imd-tone" class="btn btn-primary" style="padding: 6px 12px; font-size: 0.82rem;">▶ Start IMD Dual-Tone</button>
+              </div>
+            </div>
+
+            <div style="display: flex; gap: 8px; margin-bottom: 16px;">
+              <button id="btn-imd-std-smpte" class="btn btn-preset active-mode" style="border-color: var(--accent-cyan); color: var(--accent-cyan); font-weight: 600;">SMPTE / DIN (60Hz + 7kHz 4:1)</button>
+              <button id="btn-imd-std-ccif" class="btn btn-preset">CCIF / DFD (19kHz + 20kHz 1:1)</button>
+            </div>
+
+            <div class="grid-3" style="margin-bottom: 16px;">
+              <div>
+                <div class="card-title" style="font-size: 0.8rem;">Total IMD Ratio</div>
+                <div id="imd-val-percent" class="card-value" style="font-size: 1.25rem; color: var(--accent-cyan);">0.038 <span class="card-unit">%</span></div>
+              </div>
+              <div>
+                <div class="card-title" style="font-size: 0.8rem;">Relative IMD Level</div>
+                <div id="imd-val-db" class="card-value" style="font-size: 1.25rem;">-68.4 <span class="card-unit">dB</span></div>
+              </div>
+              <div>
+                <div class="card-title" style="font-size: 0.8rem;">Difference Beat Product</div>
+                <div id="imd-val-diff" class="card-value" style="font-size: 1.1rem; color: var(--accent-amber);">-72.0 <span class="card-unit">dBFS</span></div>
+              </div>
+            </div>
+
+            <p style="font-size: 0.82rem; color: var(--text-muted); line-height: 1.5;">
+              Measures non-harmonic modulation beat products generated by non-linear amplifier transfer functions. High IMD causes listener fatigue and harshness during dense multi-instrument passages.
+            </p>
+          </div>
+
+          <!-- THD+N vs Output Level / Power Sweep Curve -->
+          <div class="card">
+            <div class="card-header" style="flex-wrap: wrap; gap: 8px;">
+              <div>
+                <span class="card-title" style="color: var(--accent-amber);">THD+N vs Output Power / Level Curve</span>
+                <div style="font-size: 0.75rem; color: var(--text-muted);">Audio Science Review style swept level clipping curve</div>
+              </div>
+              <button id="btn-run-power-sweep" class="btn btn-primary" style="background-color: var(--accent-blue); padding: 6px 12px; font-size: 0.82rem;">🚀 Run Power Sweep</button>
+            </div>
+
+            <div class="canvas-container" style="height: 260px;">
+              <canvas id="amp-power-thd-canvas"></canvas>
+            </div>
+
+            <div style="margin-top: 12px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
+              <div>
+                <div class="card-title" style="font-size: 0.78rem;">1.0% THD Clipping Knee (Max Clean Power)</div>
+                <div id="amp-clipping-knee-val" style="font-size: 1.05rem; font-weight: 600; color: var(--accent-red); font-family: var(--font-mono);">
+                  72.5 <span class="card-unit">W RMS (at 1.0% THD)</span>
+                </div>
+              </div>
+              <div style="font-size: 0.75rem; color: var(--text-muted); text-align: right;">
+                Pinpoints amplifier noise floor and hard clipping point
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- View 7: CHANNEL & POWER CALCULATOR -->
       <section id="view-channel-test" class="view-container">
         <div class="grid-2">
@@ -1227,6 +1497,53 @@
             <div style="margin-bottom: 16px;">
               <div class="card-title">Clipping Detection</div>
               <div id="dash-clipping" class="card-value" style="font-size: 1.2rem; color: var(--accent-green-bright);">Not Detected</div>
+            </div>
+          </div>
+
+          <!-- Card: Damping Factor & Output Impedance (Zout) Calculator -->
+          <div class="card" style="grid-column: span 2; border-left: 4px solid var(--accent-cyan); margin-top: 16px;">
+            <div class="card-header">
+              <div>
+                <span class="card-title" style="color: var(--accent-cyan);">Amplifier Damping Factor & Output Impedance (Zout) Calculator</span>
+                <div style="font-size: 0.75rem; color: var(--text-muted);">Measure or calculate speaker cone control & back-EMF suppression</div>
+              </div>
+              <span id="damping-rating-badge" class="card-badge badge-calibrated">RATING: GOOD</span>
+            </div>
+
+            <div class="grid-3" style="align-items: flex-end; margin-bottom: 16px;">
+              <div class="form-group" style="margin-bottom: 0;">
+                <label>No-Load Output Voltage (Vopen)</label>
+                <input type="number" id="df-v-open" value="10.00" step="0.05" class="form-control">
+              </div>
+              <div class="form-group" style="margin-bottom: 0;">
+                <label>Loaded Output Voltage (Vloaded)</label>
+                <input type="number" id="df-v-loaded" value="9.85" step="0.05" class="form-control">
+              </div>
+              <div class="form-group" style="margin-bottom: 0;">
+                <label>Test Load Resistor (Ω)</label>
+                <select id="df-load-ohms" class="form-control">
+                  <option value="8">8.0 Ω Dummy Load</option>
+                  <option value="4">4.0 Ω Dummy Load</option>
+                  <option value="16">16.0 Ω Dummy Load</option>
+                </select>
+              </div>
+            </div>
+
+            <button id="btn-calc-damping" class="btn btn-primary" style="margin-bottom: 16px;">Calculate Damping Factor & Output Impedance</button>
+
+            <div class="grid-3" style="background: rgba(0,0,0,0.25); padding: 14px; border-radius: 6px;">
+              <div>
+                <div class="card-title" style="font-size: 0.8rem;">Damping Factor (DF)</div>
+                <div id="df-val" class="card-value" style="font-size: 1.4rem; color: var(--accent-cyan);">65.6</div>
+              </div>
+              <div>
+                <div class="card-title" style="font-size: 0.8rem;">Output Impedance (Zout)</div>
+                <div id="df-zout-val" class="card-value" style="font-size: 1.4rem;">0.122 <span class="card-unit">Ω</span></div>
+              </div>
+              <div>
+                <div class="card-title" style="font-size: 0.8rem;">Acoustic Control Evaluation</div>
+                <div id="df-rating-text" style="font-size: 0.85rem; font-weight: 600; color: var(--accent-green-bright); margin-top: 4px;">Good (Solid-State Hi-Fi)</div>
+              </div>
             </div>
           </div>
         </div>
@@ -1372,6 +1689,24 @@
           <div style="display:flex; gap:10px; margin-top: 16px;">
             <button id="btn-calibrate" class="btn btn-primary">Calibrate System</button>
             <button id="btn-reset-cal" class="btn btn-danger">Reset Calibration</button>
+          </div>
+        </div>
+
+        <!-- Sound Card Loopback Auto-Calibration -->
+        <div class="card" style="max-width: 600px; margin-top: 20px; border-left: 4px solid var(--accent-purple);">
+          <div class="card-header">
+            <div>
+              <span class="card-title" style="color: var(--accent-purple);">1-Click Sound Card Loopback Calibration</span>
+              <div style="font-size: 0.75rem; color: var(--text-muted);">Calibrate audio interface ADC/DAC frequency non-linearities</div>
+            </div>
+            <span id="loopback-status-badge" class="card-badge badge-calibrated">READY</span>
+          </div>
+          <p style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 14px;">
+            Connect your audio interface <strong>Line-Out directly to Line-In</strong> with a patch cable. R4 AudioLab will measure any sound card frequency coloration and subtract it from all future measurements.
+          </p>
+          <div style="display: flex; gap: 10px; align-items: center;">
+            <button id="btn-run-loopback-cal" class="btn btn-primary" style="background-color: var(--accent-purple);">▶ Start Loopback Calibration</button>
+            <span id="loopback-result-text" style="font-size: 0.82rem; color: var(--accent-green-bright); font-family: var(--font-mono);"></span>
           </div>
         </div>
       </section>

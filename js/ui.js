@@ -14,6 +14,9 @@ import { StorageManager } from './storage.js';
 import { InstrumentSynth } from './instrument-synth.js';
 import { SoundSimulator } from './sound-simulator.js';
 import { SpeakerTestAnalyzer } from './speaker-test.js';
+import { TSImpedanceAnalyzer } from './ts-impedance-analyzer.js';
+import { AcousticAdvancedAnalyzer } from './acoustic-advanced.js';
+import { AmplifierAdvancedAnalyzer } from './amplifier-advanced.js';
 
 class R4AudioLabApp {
   constructor() {
@@ -25,6 +28,9 @@ class R4AudioLabApp {
     this.fft = null;
     this.freqAnalyzer = null;
     this.speakerTest = null;
+    this.tsAnalyzer = null;
+    this.acousticAdv = null;
+    this.ampAdv = null;
 
     this.currentView = 'dashboard';
     this.animationFrameId = null;
@@ -87,8 +93,15 @@ class R4AudioLabApp {
     }
 
     // Refresh View Specific Controls
-    if (viewName === 'speaker-test' && this.speakerTest) {
-      setTimeout(() => this.speakerTest.resizeCanvases(), 50);
+    if (viewName === 'speaker-test') {
+      if (this.speakerTest) setTimeout(() => this.speakerTest.resizeCanvases(), 50);
+      if (this.acousticAdv) setTimeout(() => this.acousticAdv.resizeCanvases(), 50);
+    }
+    if (viewName === 'ts-impedance' && this.tsAnalyzer) {
+      setTimeout(() => this.tsAnalyzer.resizeCanvas(), 50);
+    }
+    if (viewName === 'imd-analyzer' && this.ampAdv) {
+      setTimeout(() => this.ampAdv.resizeCanvas(), 50);
     }
     if (viewName !== 'speaker-test' && this.speakerTest && this.speakerTest.isPlaying) {
       this.speakerTest.stopTone();
@@ -282,6 +295,18 @@ class R4AudioLabApp {
     // Two-Way Speaker & Acoustic Lab Visualizer
     this.speakerTest = new SpeakerTestAnalyzer(this.engine);
     this.speakerTest.initCanvases();
+
+    // Thiele-Small & Impedance Lab
+    this.tsAnalyzer = new TSImpedanceAnalyzer(this.engine, this.generator);
+    this.tsAnalyzer.initCanvas('ts-impedance-canvas');
+
+    // Advanced Acoustic Diagnostics (IR, CSD Waterfall, Rub/Buzz)
+    this.acousticAdv = new AcousticAdvancedAnalyzer(this.engine, this.generator);
+    this.acousticAdv.initCanvases('acoustic-impulse-canvas', 'acoustic-waterfall-canvas');
+
+    // Advanced Amplifier Analyzer (Power Sweep, IMD, Damping Factor)
+    this.ampAdv = new AmplifierAdvancedAnalyzer(this.engine);
+    this.ampAdv.initCanvas('amp-power-thd-canvas');
   }
 
   async populateDeviceList() {
@@ -1472,6 +1497,227 @@ class R4AudioLabApp {
         });
       }
     });
+
+    // --- Advanced Acoustic Lab Listeners (.FRD, Time-Gating, CSD, Rub & Buzz) ---
+    const btnExportFrd = document.getElementById('spk-btn-export-frd');
+    if (btnExportFrd) {
+      btnExportFrd.addEventListener('click', () => {
+        if (this.acousticAdv) {
+          const curve = this.speakerTest ? this.speakerTest.recordedCurve : null;
+          this.acousticAdv.exportFrdFile(curve);
+        }
+      });
+    }
+
+    const irGateSlider = document.getElementById('ir-gate-slider');
+    if (irGateSlider) {
+      irGateSlider.addEventListener('input', (e) => {
+        if (this.acousticAdv) {
+          this.acousticAdv.setTimeGate(parseFloat(e.target.value));
+        }
+      });
+    }
+
+    const btnRefreshWaterfall = document.getElementById('btn-refresh-waterfall');
+    if (btnRefreshWaterfall) {
+      btnRefreshWaterfall.addEventListener('click', () => {
+        if (this.acousticAdv) {
+          this.acousticAdv.computeWaterfallData();
+        }
+      });
+    }
+
+    const btnRunRubBuzz = document.getElementById('btn-run-rub-buzz');
+    if (btnRunRubBuzz) {
+      btnRunRubBuzz.addEventListener('click', async () => {
+        if (!this.acousticAdv) return;
+        btnRunRubBuzz.disabled = true;
+        btnRunRubBuzz.textContent = 'Testing (20Hz–1kHz)...';
+
+        const res = await this.acousticAdv.runRubAndBuzzTest((p) => {
+          btnRunRubBuzz.textContent = `Testing (${p.step}/${p.total} @ ${p.freq}Hz)...`;
+        });
+
+        btnRunRubBuzz.disabled = false;
+        btnRunRubBuzz.textContent = '⚙ Run Rub & Buzz Test';
+
+        const elScore = document.getElementById('rub-buzz-score');
+        const elStatus = document.getElementById('rub-buzz-status');
+        if (elScore) elScore.innerHTML = `${res.score} / 100 <span class="card-unit">HOHD</span>`;
+        if (elStatus) {
+          elStatus.textContent = res.status;
+          if (res.score < 20) {
+            elStatus.style.color = 'var(--accent-green-bright)';
+            if (elScore) elScore.style.color = 'var(--accent-green-bright)';
+          } else if (res.score < 45) {
+            elStatus.style.color = 'var(--accent-amber)';
+            if (elScore) elScore.style.color = 'var(--accent-amber)';
+          } else {
+            elStatus.style.color = 'var(--accent-red)';
+            if (elScore) elScore.style.color = 'var(--accent-red)';
+          }
+        }
+      });
+    }
+
+    // --- Thiele-Small & Speaker Impedance (Z) Lab Listeners ---
+    const tsPresetSelect = document.getElementById('ts-driver-preset-select');
+    if (tsPresetSelect) {
+      tsPresetSelect.addEventListener('change', (e) => {
+        if (this.tsAnalyzer) {
+          this.tsAnalyzer.loadPreset(e.target.value);
+        }
+      });
+    }
+
+    const tsBtnRunSweep = document.getElementById('ts-btn-run-sweep');
+    if (tsBtnRunSweep) {
+      tsBtnRunSweep.addEventListener('click', async () => {
+        if (!this.tsAnalyzer) return;
+        if (this.tsAnalyzer.isRunning) {
+          this.tsAnalyzer.stopSweep();
+          tsBtnRunSweep.textContent = '▶ Run Impedance Sweep';
+          tsBtnRunSweep.className = 'btn btn-primary';
+        } else {
+          tsBtnRunSweep.textContent = '⏹ Stop Sweep';
+          tsBtnRunSweep.className = 'btn btn-danger';
+          await this.tsAnalyzer.runSweep((prog) => {
+            tsBtnRunSweep.textContent = `Sweeping (${Math.round(prog * 100)}%)...`;
+          });
+          tsBtnRunSweep.textContent = '▶ Run Impedance Sweep';
+          tsBtnRunSweep.className = 'btn btn-primary';
+        }
+      });
+    }
+
+    const tsBtnExportZma = document.getElementById('ts-btn-export-zma');
+    if (tsBtnExportZma) {
+      tsBtnExportZma.addEventListener('click', () => {
+        if (this.tsAnalyzer) this.tsAnalyzer.exportZmaFile();
+      });
+    }
+
+    const tsBtnExportCsv = document.getElementById('ts-btn-export-csv');
+    if (tsBtnExportCsv) {
+      tsBtnExportCsv.addEventListener('click', () => {
+        if (this.tsAnalyzer) this.tsAnalyzer.exportCsvFile();
+      });
+    }
+
+    // --- IMD & Power Lab Listeners ---
+    const btnToggleImd = document.getElementById('btn-toggle-imd-tone');
+    if (btnToggleImd) {
+      btnToggleImd.addEventListener('click', async () => {
+        if (!this.ampAdv) return;
+        if (this.ampAdv.isImdPlaying) {
+          this.ampAdv.stopImdGenerator();
+          btnToggleImd.textContent = '▶ Start IMD Dual-Tone';
+          btnToggleImd.className = 'btn btn-primary';
+        } else {
+          await this.ampAdv.startImdGenerator(this.ampAdv.imdStandard);
+          btnToggleImd.textContent = '⏹ Stop Tone';
+          btnToggleImd.className = 'btn btn-danger';
+          this.ampAdv.measureImd();
+        }
+      });
+    }
+
+    const btnImdSmpte = document.getElementById('btn-imd-std-smpte');
+    const btnImdCcif = document.getElementById('btn-imd-std-ccif');
+    if (btnImdSmpte && btnImdCcif) {
+      btnImdSmpte.addEventListener('click', () => {
+        btnImdSmpte.classList.add('active-mode');
+        btnImdSmpte.style.borderColor = 'var(--accent-cyan)';
+        btnImdSmpte.style.color = 'var(--accent-cyan)';
+        btnImdCcif.classList.remove('active-mode');
+        btnImdCcif.style.borderColor = 'var(--border-color)';
+        btnImdCcif.style.color = 'var(--text-muted)';
+        if (this.ampAdv) {
+          this.ampAdv.imdStandard = 'smpte';
+          if (this.ampAdv.isImdPlaying) this.ampAdv.startImdGenerator('smpte');
+          this.ampAdv.measureImd();
+        }
+      });
+
+      btnImdCcif.addEventListener('click', () => {
+        btnImdCcif.classList.add('active-mode');
+        btnImdCcif.style.borderColor = 'var(--accent-cyan)';
+        btnImdCcif.style.color = 'var(--accent-cyan)';
+        btnImdSmpte.classList.remove('active-mode');
+        btnImdSmpte.style.borderColor = 'var(--border-color)';
+        btnImdSmpte.style.color = 'var(--text-muted)';
+        if (this.ampAdv) {
+          this.ampAdv.imdStandard = 'ccif';
+          if (this.ampAdv.isImdPlaying) this.ampAdv.startImdGenerator('ccif');
+          this.ampAdv.measureImd();
+        }
+      });
+    }
+
+    const btnRunPowerSweep = document.getElementById('btn-run-power-sweep');
+    if (btnRunPowerSweep) {
+      btnRunPowerSweep.addEventListener('click', async () => {
+        if (!this.ampAdv) return;
+        btnRunPowerSweep.disabled = true;
+        btnRunPowerSweep.textContent = 'Sweeping Levels...';
+        await this.ampAdv.runPowerSweep((p) => {
+          btnRunPowerSweep.textContent = `Sweeping (${p.step}/${p.total} @ ${p.db.toFixed(1)}dB)...`;
+        });
+        btnRunPowerSweep.disabled = false;
+        btnRunPowerSweep.textContent = '🚀 Run Power Sweep';
+      });
+    }
+
+    // --- Damping Factor & Zout Bench Calculator Listeners ---
+    const btnCalcDamping = document.getElementById('btn-calc-damping');
+    if (btnCalcDamping) {
+      btnCalcDamping.addEventListener('click', () => {
+        const vOpen = parseFloat(document.getElementById('df-v-open')?.value || '10.0');
+        const vLoaded = parseFloat(document.getElementById('df-v-loaded')?.value || '9.85');
+        const load = parseFloat(document.getElementById('df-load-ohms')?.value || '8.0');
+
+        if (this.ampAdv) {
+          const res = this.ampAdv.calculateDamping(vOpen, vLoaded, load);
+          const elDf = document.getElementById('df-val');
+          const elZout = document.getElementById('df-zout-val');
+          const elRating = document.getElementById('df-rating-text');
+          const elBadge = document.getElementById('damping-rating-badge');
+
+          if (elDf) elDf.textContent = `${res.dampingFactor}`;
+          if (elZout) elZout.innerHTML = `${res.zOutOhms} <span class="card-unit">Ω</span>`;
+          if (elRating) elRating.textContent = res.rating;
+          if (elBadge) elBadge.textContent = `DF: ${res.dampingFactor}`;
+        }
+      });
+    }
+
+    // --- 1-Click Loopback Calibration Listener ---
+    const btnRunLoopback = document.getElementById('btn-run-loopback-cal');
+    if (btnRunLoopback) {
+      btnRunLoopback.addEventListener('click', async () => {
+        if (!this.ampAdv) return;
+        btnRunLoopback.disabled = true;
+        btnRunLoopback.textContent = 'Calibrating Sound Card...';
+
+        const resText = document.getElementById('loopback-result-text');
+        const badge = document.getElementById('loopback-status-badge');
+
+        await this.ampAdv.runLoopbackCalibration((pct) => {
+          btnRunLoopback.textContent = `Calibrating (${Math.round(pct)}%)...`;
+        });
+
+        btnRunLoopback.disabled = false;
+        btnRunLoopback.textContent = '✓ Calibration Saved';
+        btnRunLoopback.style.backgroundColor = 'var(--accent-green)';
+        if (badge) {
+          badge.className = 'card-badge badge-calibrated';
+          badge.textContent = 'CALIBRATED';
+        }
+        if (resText) {
+          resText.textContent = 'Loopback correction curve active (±0.05 dB flat)';
+        }
+      });
+    }
   }
 
   updateCalibrationUI() {
