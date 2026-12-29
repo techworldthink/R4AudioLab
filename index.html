@@ -1351,16 +1351,25 @@
                 Smart cutoff advisor, auto-generated connection diagram, standard BOM values, & live song crossover simulator
               </div>
             </div>
-            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-              <button id="xover-btn-suggest" class="btn btn-cyan" style="padding: 6px 12px; font-size: 0.82rem;">✨ Auto-Suggest Cutoff</button>
-              <button id="xover-btn-import-ts" class="btn btn-preset" style="padding: 6px 12px; font-size: 0.82rem;" title="Pull Fs, Re, Le, and sensitivity from T/S Lab">⇄ Import from T/S Lab</button>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+              <!-- Complexity Mode Switcher -->
+              <div id="xover-mode-switcher" style="display: inline-flex; border: 1px solid var(--border-color); border-radius: 6px; overflow: hidden; margin-right: 4px;">
+                <button type="button" id="xover-lvl-basic" class="btn btn-preset" style="border: none; border-radius: 0; padding: 5px 11px; font-size: 0.78rem; font-weight: 600; background: rgba(0,240,255,0.16); color: var(--accent-cyan);">Basic</button>
+                <button type="button" id="xover-lvl-moderate" class="btn btn-preset" style="border: none; border-left: 1px solid var(--border-color); border-radius: 0; padding: 5px 11px; font-size: 0.78rem;">Moderate</button>
+                <button type="button" id="xover-lvl-advanced" class="btn btn-preset" style="border: none; border-left: 1px solid var(--border-color); border-radius: 0; padding: 5px 11px; font-size: 0.78rem;">Advanced</button>
+              </div>
+              <button id="xover-btn-suggest" class="btn btn-cyan xover-mod-only" style="padding: 6px 12px; font-size: 0.82rem;">✨ Auto-Suggest Cutoff</button>
+              <button id="xover-btn-import-ts" class="btn btn-preset xover-adv-only" style="padding: 6px 12px; font-size: 0.82rem;" title="Pull Fs, Re, Le, and sensitivity from T/S Lab">⇄ Import from T/S Lab</button>
               <button id="xover-btn-export-bom" class="btn btn-preset" style="padding: 6px 12px; font-size: 0.82rem; border-color: var(--accent-green-bright); color: var(--accent-green-bright);">💾 Export BOM (.txt)</button>
             </div>
           </div>
 
+          <!-- Dynamic Plain-English Description (auto-updates live) -->
+          <div id="xover-dynamic-summary" style="background: rgba(0,240,255,0.06); border: 1px solid rgba(0,240,255,0.22); border-radius: 6px; padding: 10px 12px; margin-bottom: 14px; font-size: 0.82rem; color: var(--text-main); line-height: 1.55;"></div>
+
           <div class="grid-3" style="gap: 14px; margin-bottom: 14px;">
             <div class="form-group" style="margin-bottom: 0;">
-              <label for="xover-topology">System Type (Ways)</label>
+              <label for="xover-topology" title="Choose 2-Way (woofer + tweeter), 3-Way (+ midrange), or Sub + Main speaker.">System Type (Ways)</label>
               <select id="xover-topology" class="form-control">
                 <option value="2way" selected>2-Way (Woofer + Tweeter)</option>
                 <option value="3way">3-Way (Woofer + Mid + Tweeter)</option>
@@ -1368,7 +1377,7 @@
               </select>
             </div>
             <div class="form-group" style="margin-bottom: 0;">
-              <label for="xover-order">Filter Order / Slope</label>
+              <label for="xover-order" title="How steeply frequencies fade out beyond the crossover point. Higher order = steeper rolloff and better tweeter protection, more parts.">Filter Order / Slope</label>
               <select id="xover-order" class="form-control">
                 <option value="1">1st Order (6 dB/oct — Minimal Parts)</option>
                 <option value="2" selected>2nd Order (12 dB/oct — Classic LR2/B2)</option>
@@ -1377,7 +1386,7 @@
               </select>
             </div>
             <div class="form-group" style="margin-bottom: 0;">
-              <label for="xover-alignment">Filter Alignment</label>
+              <label for="xover-alignment" title="Controls how the two drivers blend at the crossover frequency. Linkwitz-Riley gives the flattest sum; Butterworth gives −3 dB at crossover.">Filter Alignment <span style="color:var(--accent-cyan); cursor:help;">?</span></label>
               <select id="xover-alignment" class="form-control">
                 <option value="lr" selected>Linkwitz-Riley (Flat Summed Response)</option>
                 <option value="butterworth">Butterworth (Flat −3 dB Passband)</option>
@@ -1393,36 +1402,45 @@
               <div style="font-size: 0.82rem; font-weight: 700; color: var(--accent-cyan); margin-bottom: 10px; letter-spacing: 0.4px;" id="xover-wf-title">WOOFER (LOW-PASS)</div>
               <div class="grid-3" style="gap: 10px;">
                 <div class="form-group" style="margin-bottom: 0;">
-                  <label for="xover-wf-size" style="font-size: 0.75rem;">Driver Size</label>
+                  <label for="xover-wf-ohm" style="font-size: 0.75rem;" title="Printed on the back of your speaker magnet (usually 4 Ω or 8 Ω).">Impedance (Ω) <span style="color:var(--accent-cyan); cursor:help;">?</span></label>
+                  <input type="number" id="xover-wf-ohm" value="8" min="1" max="32" step="0.5" class="form-control" style="padding: 5px 8px; font-size: 0.82rem;">
+                </div>
+                <div class="form-group xover-mod-only" style="margin-bottom: 0;">
+                  <label for="xover-wf-size" style="font-size: 0.75rem;" title="Nominal cone size in inches. Used only to warn when the speaker starts beaming narrowly.">Driver Size <span style="color:var(--accent-cyan); cursor:help;">?</span></label>
                   <select id="xover-wf-size" class="form-control" style="padding: 5px 8px; font-size: 0.82rem;">
+                    <option value="2">2"</option>
+                    <option value="3">3"</option>
+                    <option value="3.5">3.5"</option>
                     <option value="4">4"</option>
+                    <option value="4.5">4.5"</option>
                     <option value="5.25">5.25"</option>
                     <option value="6.5" selected>6.5"</option>
                     <option value="8">8"</option>
                     <option value="10">10"</option>
                     <option value="12">12"</option>
+                    <option value="custom">Custom…</option>
                   </select>
+                  <input type="number" id="xover-wf-size-custom" min="1" max="24" step="0.25" value="6.5" placeholder="inches" class="form-control" style="display: none; margin-top: 4px; padding: 4px 6px; font-size: 0.78rem;">
                 </div>
-                <div class="form-group" style="margin-bottom: 0;">
-                  <label for="xover-wf-ohm" style="font-size: 0.75rem;">Impedance (Ω)</label>
-                  <input type="number" id="xover-wf-ohm" value="8" min="1" max="32" step="0.5" class="form-control" style="padding: 5px 8px; font-size: 0.82rem;">
-                </div>
-                <div class="form-group" style="margin-bottom: 0;">
-                  <label for="xover-wf-sens" style="font-size: 0.75rem;">Sensitivity (dB)</label>
+                <div class="form-group xover-mod-only" style="margin-bottom: 0;">
+                  <label for="xover-wf-sens" style="font-size: 0.75rem;" title="Loudness at 1 Watt / 1 meter (from datasheet). Used to match driver volumes with an L-Pad.">Sensitivity (dB) <span style="color:var(--accent-cyan); cursor:help;">?</span></label>
                   <input type="number" id="xover-wf-sens" value="88" min="70" max="115" step="0.5" class="form-control" style="padding: 5px 8px; font-size: 0.82rem;">
                 </div>
-                <div class="form-group" style="margin-bottom: 0;">
-                  <label for="xover-wf-re" style="font-size: 0.75rem;">DC Re (Ω)</label>
-                  <input type="number" id="xover-wf-re" value="5.6" min="0.5" max="32" step="0.1" class="form-control" style="padding: 5px 8px; font-size: 0.82rem;">
-                </div>
-                <div class="form-group" style="margin-bottom: 0;">
-                  <label for="xover-wf-le" style="font-size: 0.75rem;">Induct. Le (mH)</label>
-                  <input type="number" id="xover-wf-le" value="0.65" min="0" max="15" step="0.05" class="form-control" style="padding: 5px 8px; font-size: 0.82rem;">
-                </div>
-                <div class="form-group" style="margin-bottom: 0;">
-                  <label for="xover-power" style="font-size: 0.75rem;">Power (W RMS)</label>
+                <div class="form-group xover-mod-only" style="margin-bottom: 0;">
+                  <label for="xover-power" style="font-size: 0.75rem;" title="Max RMS power from your amplifier. Used to suggest safe capacitor voltage & coil wire gauge.">Power (W RMS) <span style="color:var(--accent-cyan); cursor:help;">?</span></label>
                   <input type="number" id="xover-power" value="50" min="5" max="1000" step="5" class="form-control" style="padding: 5px 8px; font-size: 0.82rem;">
                 </div>
+                <div class="form-group xover-adv-only" style="margin-bottom: 0;">
+                  <label for="xover-wf-re" style="font-size: 0.75rem;" title="DC resistance of the voice coil (measure with a multimeter on Ω mode; e.g. 5.6Ω on an 8Ω speaker). Used ONLY for optional Zobel network.">DC Re (Ω) <span style="color:var(--accent-amber); cursor:help;">?</span></label>
+                  <input type="number" id="xover-wf-re" value="5.6" min="0.5" max="32" step="0.1" class="form-control" style="padding: 5px 8px; font-size: 0.82rem;">
+                </div>
+                <div class="form-group xover-adv-only" style="margin-bottom: 0;">
+                  <label for="xover-wf-le" style="font-size: 0.75rem;" title="Voice coil inductance in millihenries (mH) from the driver datasheet / LCR meter. Used ONLY to calculate the optional Zobel network (Rz/Cz) that stops woofer impedance from rising at high frequencies.">Induct. Le (mH) <span style="color:var(--accent-amber); cursor:help;">?</span></label>
+                  <input type="number" id="xover-wf-le" value="0.65" min="0" max="15" step="0.05" class="form-control" style="padding: 5px 8px; font-size: 0.82rem;">
+                </div>
+              </div>
+              <div class="xover-adv-only" style="font-size: 0.72rem; color: var(--text-muted); margin-top: 8px; line-height: 1.4;">
+                <strong>Why Re &amp; Le?</strong> Only needed for the optional <strong>Zobel network (Rz/Cz)</strong>, which keeps the woofer's impedance flat so the real crossover point doesn't drift upward. Find them in your speaker's datasheet (or leave off in Basic/Moderate).
               </div>
             </div>
 
@@ -1431,25 +1449,31 @@
               <div style="font-size: 0.82rem; font-weight: 700; color: var(--accent-purple); margin-bottom: 10px; letter-spacing: 0.4px;">MIDRANGE (BAND-PASS)</div>
               <div class="grid-3" style="gap: 10px;">
                 <div class="form-group" style="margin-bottom: 0;">
-                  <label for="xover-mid-size" style="font-size: 0.75rem;">Driver Size</label>
-                  <select id="xover-mid-size" class="form-control" style="padding: 5px 8px; font-size: 0.82rem;">
-                    <option value="3">3"</option>
-                    <option value="4" selected>4"</option>
-                    <option value="5">5"</option>
-                    <option value="6.5">6.5"</option>
-                  </select>
-                </div>
-                <div class="form-group" style="margin-bottom: 0;">
-                  <label for="xover-mid-ohm" style="font-size: 0.75rem;">Impedance (Ω)</label>
+                  <label for="xover-mid-ohm" style="font-size: 0.75rem;" title="Printed on the midrange magnet (typically 4 Ω or 8 Ω).">Impedance (Ω) <span style="color:var(--accent-cyan); cursor:help;">?</span></label>
                   <input type="number" id="xover-mid-ohm" value="8" min="1" max="32" step="0.5" class="form-control" style="padding: 5px 8px; font-size: 0.82rem;">
                 </div>
-                <div class="form-group" style="margin-bottom: 0;">
+                <div class="form-group xover-mod-only" style="margin-bottom: 0;">
+                  <label for="xover-mid-size" style="font-size: 0.75rem;">Driver Size</label>
+                  <select id="xover-mid-size" class="form-control" style="padding: 5px 8px; font-size: 0.82rem;">
+                    <option value="2">2"</option>
+                    <option value="3">3"</option>
+                    <option value="3.5">3.5"</option>
+                    <option value="4" selected>4"</option>
+                    <option value="4.5">4.5"</option>
+                    <option value="5">5"</option>
+                    <option value="5.25">5.25"</option>
+                    <option value="6.5">6.5"</option>
+                    <option value="custom">Custom…</option>
+                  </select>
+                  <input type="number" id="xover-mid-size-custom" min="1" max="15" step="0.25" value="4" placeholder="inches" class="form-control" style="display: none; margin-top: 4px; padding: 4px 6px; font-size: 0.78rem;">
+                </div>
+                <div class="form-group xover-mod-only" style="margin-bottom: 0;">
                   <label for="xover-mid-sens" style="font-size: 0.75rem;">Sensitivity (dB)</label>
                   <input type="number" id="xover-mid-sens" value="89" min="70" max="115" step="0.5" class="form-control" style="padding: 5px 8px; font-size: 0.82rem;">
                 </div>
               </div>
               <div style="font-size: 0.74rem; color: var(--text-muted); margin-top: 10px;">
-                Uses combined HPF (@ fLow) + LPF (@ fHigh) to isolate vocal & midrange band.
+                Uses combined HPF (@ fLow) + LPF (@ fHigh) to isolate vocal &amp; midrange band.
               </div>
             </div>
 
@@ -1458,6 +1482,10 @@
               <div style="font-size: 0.82rem; font-weight: 700; color: var(--accent-amber); margin-bottom: 10px; letter-spacing: 0.4px;" id="xover-tw-title">TWEETER (HIGH-PASS)</div>
               <div class="grid-3" style="gap: 10px;">
                 <div class="form-group" style="margin-bottom: 0;">
+                  <label for="xover-tw-ohm" style="font-size: 0.75rem;" title="Printed on the back of your tweeter (usually 4 Ω, 6 Ω, or 8 Ω).">Impedance (Ω) <span style="color:var(--accent-cyan); cursor:help;">?</span></label>
+                  <input type="number" id="xover-tw-ohm" value="8" min="1" max="32" step="0.5" class="form-control" style="padding: 5px 8px; font-size: 0.82rem;">
+                </div>
+                <div class="form-group xover-mod-only" style="margin-bottom: 0;">
                   <label for="xover-tw-type" style="font-size: 0.75rem;">Driver Type</label>
                   <select id="xover-tw-type" class="form-control" style="padding: 5px 8px; font-size: 0.82rem;">
                     <option value="dome" selected>1" Silk/Metal Dome</option>
@@ -1465,24 +1493,37 @@
                     <option value="ribbon">Ribbon / Planar</option>
                   </select>
                 </div>
-                <div class="form-group" style="margin-bottom: 0;">
-                  <label for="xover-tw-ohm" style="font-size: 0.75rem;">Impedance (Ω)</label>
-                  <input type="number" id="xover-tw-ohm" value="8" min="1" max="32" step="0.5" class="form-control" style="padding: 5px 8px; font-size: 0.82rem;">
-                </div>
-                <div class="form-group" style="margin-bottom: 0;">
-                  <label for="xover-tw-sens" style="font-size: 0.75rem;">Sensitivity (dB)</label>
+                <div class="form-group xover-mod-only" style="margin-bottom: 0;">
+                  <label for="xover-tw-sens" style="font-size: 0.75rem;" title="Tweeters are often louder than woofers. Entering both values lets us calculate an L-Pad resistor pair to balance volume.">Sensitivity (dB) <span style="color:var(--accent-cyan); cursor:help;">?</span></label>
                   <input type="number" id="xover-tw-sens" value="91" min="70" max="115" step="0.5" class="form-control" style="padding: 5px 8px; font-size: 0.82rem;">
                 </div>
-                <div class="form-group" style="margin-bottom: 0;">
-                  <label for="xover-tw-fs" style="font-size: 0.75rem;">Tweeter Fs (Hz)</label>
+                <div class="form-group xover-mod-only" style="margin-bottom: 0;">
+                  <label for="xover-tw-fs" style="font-size: 0.75rem;" title="Tweeter's resonant frequency from its datasheet. Never cross below 2×Fs (3× for 1st order) or you risk blowing the tweeter!">Tweeter Fs (Hz) <span style="color:var(--accent-amber); cursor:help;">?</span></label>
                   <input type="number" id="xover-tw-fs" value="950" min="100" max="4000" step="10" class="form-control" style="padding: 5px 8px; font-size: 0.82rem;">
                 </div>
               </div>
-              <div style="font-size: 0.74rem; color: var(--text-muted); margin-top: 8px;">
+              <div class="xover-mod-only" style="font-size: 0.74rem; color: var(--text-muted); margin-top: 8px;">
                 Safety Rule: keep crossover ≥ <strong id="xover-fs-floor-inline" style="color: var(--accent-amber);">1900 Hz</strong> (2×Fs for 2nd–4th order).
               </div>
             </div>
           </div>
+
+          <!-- Collapsible Beginner-Friendly Field Guide -->
+          <details style="margin-top: 12px; background: rgba(0,0,0,0.22); border: 1px solid var(--border-color); border-radius: 6px; padding: 8px 12px;">
+            <summary style="cursor: pointer; font-size: 0.8rem; font-weight: 600; color: var(--accent-cyan);">
+              ? What do these specs mean &amp; where do I find them? (Click to expand)
+            </summary>
+            <div class="grid-2" style="gap: 10px; margin-top: 10px; font-size: 0.76rem; color: var(--text-muted); line-height: 1.55;">
+              <div><strong style="color: var(--text-main);">Impedance (Ω)</strong> <span class="card-badge badge-calibrated">Basic</span><br>Speaker's nominal load (printed on the magnet, usually <code>4 Ω</code> or <code>8 Ω</code>). <em>Always required</em> to calculate capacitor &amp; inductor values.</div>
+              <div><strong style="color: var(--text-main);">Crossover Frequency (Hz)</strong> <span class="card-badge badge-calibrated">Basic</span><br>The split point where bass ends and treble begins (common 2-way starting point: <code>2500 – 3000 Hz</code>; subwoofer: <code>80 – 100 Hz</code>).</div>
+              <div><strong style="color: var(--text-main);">Driver Size (in)</strong> <span class="card-badge badge-estimated">Moderate</span><br>Cone diameter printed on the box/spec sheet. Used only to warn when a woofer starts beaming narrowly (<code>13,500 ÷ inches</code>).</div>
+              <div><strong style="color: var(--text-main);">Sensitivity (dB @ 1W/1m)</strong> <span class="card-badge badge-estimated">Moderate</span><br>From the datasheet. If your tweeter is louder (e.g. 91 dB vs 88 dB woofer), we add an <strong>L-Pad</strong> resistor pair to soften the tweeter by 3 dB.</div>
+              <div><strong style="color: var(--text-main);">Tweeter Fs (Hz)</strong> <span class="card-badge badge-estimated">Moderate</span><br>Lowest natural resonant frequency (datasheet). Crossing below <code>2×Fs</code> causes harsh distortion or burns out the tweeter coil.</div>
+              <div><strong style="color: var(--text-main);">Power (W RMS)</strong> <span class="card-badge badge-estimated">Moderate</span><br>Your amp's RMS rating. Tells you what <strong>capacitor voltage rating</strong> (e.g. 100V/250V) and <strong>inductor wire gauge</strong> to buy.</div>
+              <div><strong style="color: var(--text-main);">DC Re (Ω)</strong> <span class="card-badge badge-warning">Advanced</span><br>Actual DC resistance of the woofer coil — measure with any multimeter in <code>Ω</code> mode (an 8 Ω speaker reads ~5.5–6.8 Ω). Used <em>only</em> for the optional Zobel network.</div>
+              <div><strong style="color: var(--text-main);">Inductance Le (mH)</strong> <span class="card-badge badge-warning">Advanced</span><br>Because the voice coil is a coiled wire around a magnet, it acts like a small coil whose impedance <strong>rises</strong> at higher frequencies. Find it in your speaker's T/S datasheet (or LCR meter). Used <em>only</em> to calculate the optional <strong>Zobel (Rz + Cz)</strong> network so the crossover frequency stays accurate.</div>
+            </div>
+          </details>
         </div>
 
         <!-- Cutoff Frequency Controls + Smart Advisor + Live Graph -->
@@ -1532,14 +1573,14 @@
             </div>
 
             <!-- Optional Networks & Checks -->
-            <div style="display: flex; gap: 14px; flex-wrap: wrap; margin: 10px 0 14px; padding: 10px; background: rgba(0,0,0,0.22); border-radius: 6px; font-size: 0.8rem;">
-              <label style="display: flex; align-items: center; gap: 6px; cursor: pointer;">
-                <input type="checkbox" id="xover-opt-zobel" checked> Woofer Zobel (Rz/Cz)
+            <div class="xover-mod-only" style="display: flex; gap: 14px; flex-wrap: wrap; margin: 10px 0 14px; padding: 10px; background: rgba(0,0,0,0.22); border-radius: 6px; font-size: 0.8rem;">
+              <label class="xover-adv-only" style="display: flex; align-items: center; gap: 6px; cursor: pointer;" title="Adds Rz + Cz across the woofer to flatten rising impedance caused by voice coil inductance (Le).">
+                <input type="checkbox" id="xover-opt-zobel"> Woofer Zobel (Rz/Cz)
               </label>
-              <label style="display: flex; align-items: center; gap: 6px; cursor: pointer;">
-                <input type="checkbox" id="xover-opt-lpad" checked> L-Pad Level Match
+              <label style="display: flex; align-items: center; gap: 6px; cursor: pointer;" title="Adds R1 + R2 resistors to turn down a louder tweeter/midrange to match the woofer's sensitivity.">
+                <input type="checkbox" id="xover-opt-lpad"> L-Pad Level Match
               </label>
-              <label style="display: flex; align-items: center; gap: 6px; cursor: pointer; color: var(--accent-red);">
+              <label class="xover-adv-only" style="display: flex; align-items: center; gap: 6px; cursor: pointer; color: var(--accent-red);" title="Flips tweeter polarity on the graph so you can see the cancellation dip if wired wrong.">
                 <input type="checkbox" id="xover-opt-flip-sim"> Show Wrong-Polarity Null
               </label>
             </div>
@@ -1927,19 +1968,94 @@
             <div class="card-header" style="flex-wrap: wrap; gap: 8px;">
               <span class="card-title">Drivers & Cutouts</span>
               <div style="display: flex; gap: 6px; align-items: center;">
-                <select id="box-add-template" class="form-control" style="padding: 4px 8px; font-size: 0.78rem; width: 150px;">
-                  <option value="woofer_65">6.5" Woofer (Circle)</option>
-                  <option value="woofer_8">8" Woofer (Circle)</option>
-                  <option value="woofer_10">10" Woofer (Circle)</option>
-                  <option value="mid_4">4" Midrange (Circle)</option>
-                  <option value="tweeter_1">1" Dome Tweeter</option>
-                  <option value="oval_6x9">6×9" Oval Driver</option>
-                  <option value="port_round">Round Bass Port</option>
-                  <option value="slot_port">Slot Port (Capsule)</option>
-                  <option value="terminal">Terminal Cup (Rect)</option>
-                  <option value="amp_plate">Amp Plate (Rect)</option>
+                <select id="box-add-template" class="form-control" style="padding: 4px 8px; font-size: 0.78rem; width: 185px;">
+                  <optgroup label="Small / Full-Range / Peerless">
+                    <option value="fullrange_1">1" Micro Full-Range (36mm)</option>
+                    <option value="fullrange_2">2" Full-Range (Circle)</option>
+                    <option value="peerless_2">2" Peerless (Square Flange)</option>
+                    <option value="fullrange_3">3" Full-Range (Circle)</option>
+                    <option value="peerless_3">3" Peerless (Square Flange)</option>
+                    <option value="mid_35">3.5" Midrange (Circle)</option>
+                    <option value="peerless_35">3.5" Peerless (4-Ear Basket)</option>
+                    <option value="mid_4">4" Midrange (Circle)</option>
+                    <option value="peerless_4">4" Peerless (Square Flange)</option>
+                    <option value="mid_45">4.5" Midrange (Circle)</option>
+                    <option value="peerless_45">4.5" Peerless (Truncated)</option>
+                  </optgroup>
+                  <optgroup label="Woofers & Subwoofers">
+                    <option value="woofer_525">5.25" Woofer (Circle)</option>
+                    <option value="woofer_65" selected>6.5" Woofer (Circle)</option>
+                    <option value="woofer_8">8" Woofer (Circle)</option>
+                    <option value="woofer_10">10" Woofer (Circle)</option>
+                    <option value="woofer_12">12" Subwoofer (Circle)</option>
+                    <option value="oval_6x9">6×9" Oval Driver</option>
+                  </optgroup>
+                  <optgroup label="Tweeters & Hardware">
+                    <option value="tweeter_1_mini">1" Mini Dome Tw (58mm Compact)</option>
+                    <option value="tweeter_1">1" Dome Tweeter (104mm Plate)</option>
+                    <option value="tweeter_ribbon">Ribbon Tweeter (Rect)</option>
+                    <option value="port_round">Round Bass Port</option>
+                    <option value="slot_port">Slot Port (Capsule)</option>
+                    <option value="terminal">Terminal Cup (Rect)</option>
+                    <option value="amp_plate">Amp Plate (Rect)</option>
+                  </optgroup>
                 </select>
-                <button id="box-btn-add-driver" class="btn btn-cyan" style="padding: 4px 10px; font-size: 0.78rem;">+ Add</button>
+                <button id="box-btn-add-driver" class="btn btn-cyan" style="padding: 4px 10px; font-size: 0.78rem;">+ Add Preset</button>
+              </div>
+            </div>
+
+            <!-- Quick Custom Driver Builder -->
+            <div style="background: rgba(0,240,255,0.04); border: 1px dashed rgba(0,240,255,0.3); border-radius: 6px; padding: 8px 10px; margin-bottom: 12px;">
+              <div style="font-size: 0.72rem; font-weight: 700; color: var(--accent-cyan); margin-bottom: 6px; letter-spacing: 0.3px;">CUSTOM SIZE, TYPE & SHAPE BUILDER</div>
+              <div style="display: grid; grid-template-columns: 78px 1fr 1fr auto; gap: 6px; align-items: end;">
+                <div>
+                  <label for="box-cust-inch" style="font-size: 0.7rem; color: var(--text-muted);">Size (in)</label>
+                  <input type="number" id="box-cust-inch" value="3.5" min="0.75" max="24" step="0.25" class="form-control" style="padding: 4px 6px; font-size: 0.78rem;">
+                </div>
+                <div>
+                  <label for="box-cust-role" style="font-size: 0.7rem; color: var(--text-muted);">Driver Type</label>
+                  <select id="box-cust-role" class="form-control" style="padding: 4px 6px; font-size: 0.78rem;">
+                    <option value="fullrange">Full-Range</option>
+                    <option value="midrange" selected>Midrange</option>
+                    <option value="woofer">Woofer</option>
+                    <option value="subwoofer">Subwoofer</option>
+                    <option value="tweeter">Tweeter (Dome)</option>
+                    <option value="ribbon">Ribbon / Planar</option>
+                    <option value="port">Round Port</option>
+                    <option value="slot_port">Slot Port</option>
+                    <option value="terminal">Terminal Cup</option>
+                    <option value="amp_plate">Amp Plate</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="box-cust-shape" style="font-size: 0.7rem; color: var(--text-muted);">Flange Shape</label>
+                  <select id="box-cust-shape" class="form-control" style="padding: 4px 6px; font-size: 0.78rem;">
+                    <option value="circle">Circle</option>
+                    <option value="square_round" selected>Square Flange (Peerless)</option>
+                    <option value="truncated">Truncated Sides (Peerless)</option>
+                    <option value="ear_tab">4-Ear Basket</option>
+                    <option value="oval">Oval / Ellipse</option>
+                    <option value="rect">Rounded Rect</option>
+                    <option value="capsule">Capsule / Slot</option>
+                  </select>
+                </div>
+                <button id="box-btn-add-custom" class="btn btn-primary" style="padding: 4px 10px; font-size: 0.78rem; white-space: nowrap;">+ Add Custom</button>
+              </div>
+              <div style="display: flex; gap: 4px; flex-wrap: wrap; margin-top: 6px; align-items: center;">
+                <span style="font-size: 0.68rem; color: var(--text-muted);">Quick:</span>
+                <button type="button" class="btn-preset box-cust-chip" data-in="1" style="padding: 1px 6px; font-size: 0.68rem;">1"</button>
+                <button type="button" class="btn-preset box-cust-chip" data-in="2" style="padding: 1px 6px; font-size: 0.68rem;">2"</button>
+                <button type="button" class="btn-preset box-cust-chip" data-in="3" style="padding: 1px 6px; font-size: 0.68rem;">3"</button>
+                <button type="button" class="btn-preset box-cust-chip" data-in="3.5" style="padding: 1px 6px; font-size: 0.68rem;">3.5"</button>
+                <button type="button" class="btn-preset box-cust-chip" data-in="4" style="padding: 1px 6px; font-size: 0.68rem;">4"</button>
+                <button type="button" class="btn-preset box-cust-chip" data-in="4.5" style="padding: 1px 6px; font-size: 0.68rem;">4.5"</button>
+                <button type="button" class="btn-preset box-cust-chip" data-in="5.25" style="padding: 1px 6px; font-size: 0.68rem;">5.25"</button>
+                <button type="button" class="btn-preset box-cust-chip" data-in="6.5" style="padding: 1px 6px; font-size: 0.68rem;">6.5"</button>
+                <button type="button" class="btn-preset box-cust-chip" data-in="8" style="padding: 1px 6px; font-size: 0.68rem;">8"</button>
+                <span id="box-cust-preview" style="font-size: 0.68rem; font-family: var(--font-mono); color: var(--accent-cyan); margin-left: auto;">Est: 88×88 mm / cut 78 mm</span>
+              </div>
+              <div style="font-size: 0.66rem; color: var(--text-muted); margin-top: 3px;">
+                Note: For a <strong>1" dome tweeter</strong>, "1 inch" is the 25 mm dome — standard faceplates are ~95–104 mm wide (unlike a compact 1" full-range ~36 mm).
               </div>
             </div>
 
@@ -1953,6 +2069,9 @@
                   <label for="box-drv-shape" style="font-size: 0.72rem;">Shape</label>
                   <select id="box-drv-shape" class="form-control" style="padding: 4px 6px; font-size: 0.8rem;">
                     <option value="circle">Circle</option>
+                    <option value="square_round">Square Flange (Peerless)</option>
+                    <option value="truncated">Truncated Sides (Peerless)</option>
+                    <option value="ear_tab">4-Ear Basket</option>
                     <option value="oval">Oval / Ellipse</option>
                     <option value="rect">Rounded Rect</option>
                     <option value="capsule">Capsule / Slot</option>
@@ -1961,9 +2080,12 @@
                 <div class="form-group" style="margin-bottom: 0;">
                   <label for="box-drv-role" style="font-size: 0.72rem;">Type (3D Look)</label>
                   <select id="box-drv-role" class="form-control" style="padding: 4px 6px; font-size: 0.8rem;">
-                    <option value="woofer">Woofer</option>
+                    <option value="fullrange">Full-Range</option>
                     <option value="midrange">Midrange</option>
+                    <option value="woofer">Woofer</option>
+                    <option value="subwoofer">Subwoofer</option>
                     <option value="tweeter">Tweeter</option>
+                    <option value="ribbon">Ribbon / Planar</option>
                     <option value="port">Round Port</option>
                     <option value="slot_port">Slot Port</option>
                     <option value="terminal">Terminal Cup</option>
@@ -1985,10 +2107,15 @@
                 <div><label for="box-drv-r" style="font-size: 0.72rem; color: var(--text-muted);">Corner R (mm)</label><input type="number" id="box-drv-r" min="0" max="100" step="1" class="form-control" style="padding: 4px 6px; font-size: 0.8rem;"></div>
               </div>
 
-              <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+              <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center;">
                 <button id="box-btn-center-x" class="btn btn-preset" style="padding: 4px 10px; font-size: 0.76rem;">⇄ Center X</button>
-                <button id="box-btn-dup-drv" class="btn btn-preset" style="padding: 4px 10px; font-size: 0.76rem;">⎘ Duplicate</button>
-                <button id="box-btn-del-drv" class="btn btn-danger" style="padding: 4px 10px; font-size: 0.76rem;">🗑 Delete</button>
+                <button id="box-btn-copy-drv" class="btn btn-preset" style="padding: 4px 10px; font-size: 0.76rem;" title="Copy (Ctrl+C)">Copy</button>
+                <button id="box-btn-paste-drv" class="btn btn-preset" style="padding: 4px 10px; font-size: 0.76rem;" title="Paste (Ctrl+V)">Paste</button>
+                <button id="box-btn-dup-drv" class="btn btn-preset" style="padding: 4px 10px; font-size: 0.76rem;" title="Duplicate (Ctrl+D)">⎘ Duplicate</button>
+                <button id="box-btn-del-drv" class="btn btn-danger" style="padding: 4px 10px; font-size: 0.76rem;" title="Delete (Delete / Backspace)">🗑 Delete</button>
+              </div>
+              <div id="box-shortcut-hint" style="font-size: 0.68rem; color: var(--text-muted); margin-top: 6px;">
+                Shortcuts: <code>Delete</code> remove • <code>Ctrl+C / V</code> copy-paste • <code>Ctrl+D</code> duplicate • <code>Arrow keys</code> nudge 1mm (<code>Shift</code> = 5mm)
               </div>
             </div>
             <div id="box-driver-none" style="display: none; color: var(--text-muted); font-size: 0.82rem; padding: 14px 0; text-align: center;">

@@ -101,10 +101,10 @@ export class CrossoverDesigner {
       tweeterSens: 91,
       tweeterFs: 950,          // Hz
 
-      // Options
+      // Options (default off for Basic mode; auto-enabled in Moderate/Advanced)
       powerWatts: 50,
-      enableZobel: true,
-      enableLpad: true,
+      enableZobel: false,
+      enableLpad: false,
       simulatePolarityFlip: false, // Visually flip tweeter polarity to show phase null
       userInvertTweeter: null      // null = follow alignment recommendation
     };

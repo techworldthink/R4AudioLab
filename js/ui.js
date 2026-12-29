@@ -19,7 +19,7 @@ import { AcousticAdvancedAnalyzer } from './acoustic-advanced.js';
 import { AmplifierAdvancedAnalyzer } from './amplifier-advanced.js';
 import { CrossoverDesigner } from './crossover-designer.js';
 import { CrossoverRouter } from './crossover-router.js';
-import { BoxDesigner, BOARD_MATERIALS } from './box-designer.js';
+import { BoxDesigner, suggestDriverDimsMm } from './box-designer.js';
 import { Box3DRenderer } from './box-3d-renderer.js';
 
 class R4AudioLabApp {
@@ -1885,9 +1885,104 @@ class R4AudioLabApp {
       const key = document.getElementById('box-add-template')?.value || 'woofer_65';
       bd()?.addDriverFromTemplate(key);
     });
+
+    // Quick custom driver builder (size in inches + driver type + Peerless/custom flange shape)
+    const updateCustomPreview = () => {
+      const inch = parseFloat(document.getElementById('box-cust-inch')?.value) || 3.5;
+      const role = document.getElementById('box-cust-role')?.value || 'midrange';
+      const shape = document.getElementById('box-cust-shape')?.value || 'square_round';
+      const dims = suggestDriverDimsMm(inch, shape, role);
+      const prevEl = document.getElementById('box-cust-preview');
+      if (prevEl) {
+        prevEl.textContent = dims.outerW === dims.outerH
+          ? `Est: Ø/${dims.outerW}mm • cut ${dims.cutW}mm`
+          : `Est: ${dims.outerW}×${dims.outerH}mm • cut ${dims.cutW}×${dims.cutH}mm`;
+      }
+    };
+    document.getElementById('box-cust-inch')?.addEventListener('input', updateCustomPreview);
+    document.getElementById('box-cust-role')?.addEventListener('change', updateCustomPreview);
+    document.getElementById('box-cust-shape')?.addEventListener('change', updateCustomPreview);
+
+    document.querySelectorAll('.box-cust-chip').forEach(chip => {
+      chip.addEventListener('click', () => {
+        const inchEl = document.getElementById('box-cust-inch');
+        if (inchEl) inchEl.value = chip.dataset.in;
+        updateCustomPreview();
+      });
+    });
+    document.getElementById('box-btn-add-custom')?.addEventListener('click', () => {
+      if (!bd()) return;
+      const inch = parseFloat(document.getElementById('box-cust-inch')?.value) || 3.5;
+      const role = document.getElementById('box-cust-role')?.value || 'midrange';
+      const shape = document.getElementById('box-cust-shape')?.value || 'square_round';
+      const dims = suggestDriverDimsMm(inch, shape, role);
+      const roleLabels = {
+        fullrange: 'Full-Range', midrange: 'Mid', woofer: 'Woofer', subwoofer: 'Sub',
+        tweeter: 'Tweeter', ribbon: 'Ribbon', port: 'Port', slot_port: 'Slot Port',
+        terminal: 'Terminal', amp_plate: 'Amp Plate'
+      };
+      bd().addCustomDriver({
+        name: `${inch}" ${roleLabels[role] || 'Driver'}`,
+        role,
+        shape,
+        ...dims
+      });
+    });
+    updateCustomPreview();
+
+    const copyBtn = document.getElementById('box-btn-copy-drv');
+    const flashCopy = () => {
+      if (!copyBtn) return;
+      const orig = copyBtn.textContent;
+      copyBtn.textContent = '✓ Copied';
+      setTimeout(() => { copyBtn.textContent = orig; }, 900);
+    };
+
     document.getElementById('box-btn-center-x')?.addEventListener('click', () => bd()?.centerSelectedHorizontal());
+    copyBtn?.addEventListener('click', () => {
+      if (bd()?.copySelected()) flashCopy();
+    });
+    document.getElementById('box-btn-paste-drv')?.addEventListener('click', () => bd()?.pasteCopied());
     document.getElementById('box-btn-dup-drv')?.addEventListener('click', () => bd()?.duplicateSelected());
     document.getElementById('box-btn-del-drv')?.addEventListener('click', () => bd()?.deleteSelected());
+
+    // Keyboard shortcuts for Box & 3D Designer (Delete, Ctrl+C/V/D, Arrow nudge)
+    document.addEventListener('keydown', (e) => {
+      if (this.currentView !== 'box-designer' || !bd()) return;
+      const tag = (e.target?.tagName || '').toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target?.isContentEditable) return;
+
+      const mod = e.ctrlKey || e.metaKey;
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        if (bd().getSelectedItem()) {
+          e.preventDefault();
+          bd().deleteSelected();
+        }
+      } else if (mod && e.key.toLowerCase() === 'c') {
+        if (bd().copySelected()) {
+          e.preventDefault();
+          flashCopy();
+        }
+      } else if (mod && e.key.toLowerCase() === 'v') {
+        if (bd().clipboardItem) {
+          e.preventDefault();
+          bd().pasteCopied();
+        }
+      } else if (mod && e.key.toLowerCase() === 'd') {
+        if (bd().getSelectedItem()) {
+          e.preventDefault();
+          bd().duplicateSelected();
+        }
+      } else if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
+        if (bd().getSelectedItem()) {
+          e.preventDefault();
+          const step = e.shiftKey ? 5 : 1;
+          const dx = e.key === 'ArrowLeft' ? -step : (e.key === 'ArrowRight' ? step : 0);
+          const dy = e.key === 'ArrowUp' ? -step : (e.key === 'ArrowDown' ? step : 0);
+          bd().nudgeSelected(dx, dy);
+        }
+      }
+    });
 
     const bindDrv = (id, key, parse = v => v) => {
       const el = document.getElementById(id);
@@ -2030,6 +2125,8 @@ class R4AudioLabApp {
   }
 
   setupCrossoverEventListeners() {
+    this.xoverLevel = 'basic'; // 'basic' | 'moderate' | 'advanced'
+
     const syncAll = () => {
       if (!this.crossoverDesigner) return;
       const res = this.crossoverDesigner.recalculate();
@@ -2039,6 +2136,57 @@ class R4AudioLabApp {
         this.syncRouterPolarityFromDesigner(res);
       }
     };
+
+    const applyXoverLevel = (level) => {
+      this.xoverLevel = level;
+      const btnBasic = document.getElementById('xover-lvl-basic');
+      const btnMod = document.getElementById('xover-lvl-moderate');
+      const btnAdv = document.getElementById('xover-lvl-advanced');
+      [[btnBasic, 'basic'], [btnMod, 'moderate'], [btnAdv, 'advanced']].forEach(([b, name]) => {
+        if (!b) return;
+        const on = name === level;
+        b.style.background = on ? 'rgba(0,240,255,0.16)' : 'transparent';
+        b.style.color = on ? 'var(--accent-cyan)' : 'var(--text-muted)';
+        b.style.fontWeight = on ? '600' : '400';
+      });
+
+      const showMod = level === 'moderate' || level === 'advanced';
+      const showAdv = level === 'advanced';
+      document.querySelectorAll('.xover-mod-only').forEach(el => {
+        if (!el.dataset.origDisplay) el.dataset.origDisplay = el.style.display || '';
+        el.style.display = showMod ? el.dataset.origDisplay : 'none';
+      });
+      document.querySelectorAll('.xover-adv-only').forEach(el => {
+        if (!el.dataset.origDisplay) el.dataset.origDisplay = el.style.display || '';
+        el.style.display = showAdv ? el.dataset.origDisplay : 'none';
+      });
+
+      // Adjust optional networks cleanly for the selected level
+      const zChk = document.getElementById('xover-opt-zobel');
+      const lChk = document.getElementById('xover-opt-lpad');
+      const fChk = document.getElementById('xover-opt-flip-sim');
+      if (level === 'basic') {
+        if (zChk) zChk.checked = false;
+        if (lChk) lChk.checked = false;
+        if (fChk) fChk.checked = false;
+        this.crossoverDesigner?.updateConfig({ enableZobel: false, enableLpad: false, simulatePolarityFlip: false });
+      } else if (level === 'moderate') {
+        if (zChk) zChk.checked = false;
+        if (lChk) lChk.checked = true;
+        this.crossoverDesigner?.updateConfig({ enableZobel: false, enableLpad: true });
+      } else {
+        if (zChk) zChk.checked = true;
+        if (lChk) lChk.checked = true;
+        this.crossoverDesigner?.updateConfig({ enableZobel: true, enableLpad: true });
+      }
+      syncAll();
+    };
+
+    document.getElementById('xover-lvl-basic')?.addEventListener('click', () => applyXoverLevel('basic'));
+    document.getElementById('xover-lvl-moderate')?.addEventListener('click', () => applyXoverLevel('moderate'));
+    document.getElementById('xover-lvl-advanced')?.addEventListener('click', () => applyXoverLevel('advanced'));
+    // Initialize to clean Basic mode
+    applyXoverLevel('basic');
 
     const bindVal = (id, key, parse = v => v) => {
       const el = document.getElementById(id);
@@ -2055,16 +2203,45 @@ class R4AudioLabApp {
       });
     };
 
+    const bindSizeSelect = (selId, customId, key) => {
+      const sel = document.getElementById(selId);
+      const cust = document.getElementById(customId);
+      if (!sel) return;
+      sel.addEventListener('change', () => {
+        if (!this.crossoverDesigner) return;
+        if (sel.value === 'custom') {
+          if (cust) {
+            cust.style.display = '';
+            const val = Math.max(0.75, parseFloat(cust.value) || 4);
+            this.crossoverDesigner.updateConfig({ [key]: val });
+            syncAll();
+          }
+        } else {
+          if (cust) cust.style.display = 'none';
+          this.crossoverDesigner.updateConfig({ [key]: parseFloat(sel.value) || 4 });
+          syncAll();
+        }
+      });
+      if (cust) {
+        cust.addEventListener('input', () => {
+          if (!this.crossoverDesigner || sel.value !== 'custom') return;
+          const val = Math.max(0.75, parseFloat(cust.value) || 4);
+          this.crossoverDesigner.updateConfig({ [key]: val });
+          syncAll();
+        });
+      }
+    };
+
     bindVal('xover-topology', 'topology');
     bindVal('xover-order', 'order', v => parseInt(v, 10));
     bindVal('xover-alignment', 'alignment');
-    bindVal('xover-wf-size', 'wooferSize', parseFloat);
+    bindSizeSelect('xover-wf-size', 'xover-wf-size-custom', 'wooferSize');
     bindVal('xover-wf-ohm', 'wooferOhm', v => Math.max(1, parseFloat(v) || 8));
     bindVal('xover-wf-sens', 'wooferSens', v => parseFloat(v) || 88);
     bindVal('xover-wf-re', 'wooferRe', v => Math.max(0.5, parseFloat(v) || 5.6));
     bindVal('xover-wf-le', 'wooferLe', v => Math.max(0, parseFloat(v) || 0));
     bindVal('xover-power', 'powerWatts', v => Math.max(5, parseFloat(v) || 50));
-    bindVal('xover-mid-size', 'midSize', parseFloat);
+    bindSizeSelect('xover-mid-size', 'xover-mid-size-custom', 'midSize');
     bindVal('xover-mid-ohm', 'midOhm', v => Math.max(1, parseFloat(v) || 8));
     bindVal('xover-mid-sens', 'midSens', v => parseFloat(v) || 89);
     bindVal('xover-tw-type', 'tweeterType');
@@ -2494,34 +2671,81 @@ class R4AudioLabApp {
 
     // Advisor stats & messages
     const advStats = document.getElementById('xover-advisor-stats');
-    if (advStats) {
-      advStats.textContent = c.topology === 'subsat'
-        ? `Recommended Sub/Main Zone: 60–120 Hz • Ideal: ${advisor.recommendedFc} Hz`
-        : is3
-          ? `Woofer Beam: ~${advisor.wfBeamHz} Hz • Tweeter Floor: ${advisor.twMinHz} Hz • Suggested: ${advisor.recFLow} / ${advisor.recFHigh} Hz`
-          : `Tweeter Floor: ${advisor.twMinHz} Hz • Woofer Beam: ~${advisor.wfBeamHz} Hz • Safe Zone: ${advisor.safeMin}–${Math.max(advisor.safeMin, advisor.safeMax)} Hz`;
-    }
-
     const advMsg = document.getElementById('xover-advisor-messages');
-    if (advMsg) {
-      let html = '';
-      if (advisor.warnings.length === 0) {
-        html += `<div style="color: var(--accent-green-bright); margin-bottom: 4px;">✓ Cutoff frequency is inside a safe, balanced range.</div>`;
-      } else {
-        advisor.warnings.forEach(w => {
-          const isCrit = w.startsWith('CRITICAL');
-          html += `<div style="color: ${isCrit ? 'var(--accent-red)' : 'var(--accent-amber)'}; margin-bottom: 4px;">⚠ ${w}</div>`;
-        });
+    if (this.xoverLevel === 'basic') {
+      if (advStats) {
+        advStats.textContent = is3
+          ? `${proto.name} • Splits: ${c.fLow} Hz & ${c.fHigh} Hz • ${c.wooferOhm}Ω / ${c.midOhm}Ω / ${c.tweeterOhm}Ω`
+          : `${proto.name} • Split: ${c.fc} Hz • ${c.wooferOhm}Ω / ${c.tweeterOhm}Ω`;
       }
-      advisor.tips.forEach(t => {
-        html += `<div style="color: var(--text-muted);">• ${t}</div>`;
-      });
-      advMsg.innerHTML = html;
+      if (advMsg) {
+        advMsg.innerHTML =
+          `<div style="color: var(--accent-green-bright); margin-bottom: 4px;">✓ Ready — classic passive network calculated directly from your impedances, order, alignment, and cutoff frequency.</div>` +
+          `<div style="color: var(--text-muted);">• ${proto.sumNote}</div>` +
+          `<div style="color: var(--text-muted);">• Typical 2-way starting point: <code>2200–3500 Hz</code> (Sub + Main: <code>80–100 Hz</code>).</div>`;
+      }
+    } else {
+      if (advStats) {
+        advStats.textContent = c.topology === 'subsat'
+          ? `Recommended Sub/Main Zone: 60–120 Hz • Ideal: ${advisor.recommendedFc} Hz`
+          : is3
+            ? `Woofer Beam: ~${advisor.wfBeamHz} Hz • Tweeter Floor: ${advisor.twMinHz} Hz • Suggested: ${advisor.recFLow} / ${advisor.recFHigh} Hz`
+            : `Tweeter Floor: ${advisor.twMinHz} Hz • Woofer Beam: ~${advisor.wfBeamHz} Hz • Safe Zone: ${advisor.safeMin}–${Math.max(advisor.safeMin, advisor.safeMax)} Hz`;
+      }
+      if (advMsg) {
+        let html = '';
+        if (advisor.warnings.length === 0) {
+          html += `<div style="color: var(--accent-green-bright); margin-bottom: 4px;">✓ Cutoff frequency is inside a safe, balanced range.</div>`;
+        } else {
+          advisor.warnings.forEach(w => {
+            const isCrit = w.startsWith('CRITICAL');
+            html += `<div style="color: ${isCrit ? 'var(--accent-red)' : 'var(--accent-amber)'}; margin-bottom: 4px;">⚠ ${w}</div>`;
+          });
+        }
+        advisor.tips.forEach(t => {
+          html += `<div style="color: var(--text-muted);">• ${t}</div>`;
+        });
+        advMsg.innerHTML = html;
+      }
     }
 
     const ratings = document.getElementById('xover-part-ratings');
     if (ratings) {
-      ratings.textContent = `For ${c.powerWatts}W RMS → Caps: ${advisor.capVoltage} • Coils: ${advisor.coilSpec}`;
+      ratings.textContent = this.xoverLevel === 'basic'
+        ? `Tip: Switch to Moderate for tweeter Fs safety checks, L-Pad volume matching & power ratings — or Advanced for Zobel (Re/Le).`
+        : `For ${c.powerWatts}W RMS → Caps: ${advisor.capVoltage} • Coils: ${advisor.coilSpec}`;
+    }
+
+    // Dynamic plain-English explanation banner
+    const summaryEl = document.getElementById('xover-dynamic-summary');
+    if (summaryEl) {
+      const slopeMap = { 1: '6 dB/oct (1st order — gentle)', 2: '12 dB/oct (2nd order — classic)', 3: '18 dB/oct (3rd order — steep)', 4: '24 dB/oct (4th order — very steep)' };
+      const topoLabel = is3
+        ? `3-way crossover splitting at <strong>${c.fLow} Hz</strong> and <strong>${c.fHigh} Hz</strong>`
+        : c.topology === 'subsat'
+          ? `Sub + Main crossover splitting at <strong>${c.fc} Hz</strong>`
+          : `2-way crossover splitting at <strong>${c.fc} Hz</strong>`;
+      const drvText = is3
+        ? `<strong>${c.wooferOhm} Ω</strong> woofer, <strong>${c.midOhm} Ω</strong> midrange, and <strong>${c.tweeterOhm} Ω</strong> tweeter`
+        : c.topology === 'subsat'
+          ? `<strong>${c.wooferOhm} Ω</strong> subwoofer and <strong>${c.tweeterOhm} Ω</strong> main speaker`
+          : `<strong>${c.wooferOhm} Ω</strong> woofer and <strong>${c.tweeterOhm} Ω</strong> tweeter`;
+      const polText = (is3 ? invertMid : invertTweeter)
+        ? `Wire the <strong>${is3 ? 'midrange' : 'tweeter'} with reversed polarity (−/+)</strong> so waves add smoothly instead of cancelling at the split frequency.`
+        : `Wire <strong>all drivers with normal polarity (+/−)</strong>.`;
+      const extras = [];
+      if (zobel) extras.push(`<strong>Zobel (${zobel.rz.std} Ω + ${zobel.cz.std} µF)</strong> across the woofer to flatten rising coil impedance from <code>Le = ${c.wooferLe} mH</code>`);
+      if (tweeterLpad) extras.push(`<strong>Tweeter L-Pad (−${tweeterLpad.attenDb} dB)</strong> so the louder tweeter matches the woofer`);
+      if (midLpad) extras.push(`<strong>Mid L-Pad (−${midLpad.attenDb} dB)</strong> to level-match the midrange`);
+      const extrasHtml = extras.length
+        ? ` Optional add-ons included: ${extras.join(' and ')}.`
+        : (this.xoverLevel === 'basic' ? ` <em>Simple classic circuit only — no extra resistors or Zobel needed to get started.</em>` : '');
+
+      const modeTag = (this.xoverLevel || 'basic').toUpperCase();
+      summaryEl.innerHTML =
+        `<strong style="color:var(--accent-cyan);">[${modeTag} MODE] What you're building:</strong> ` +
+        `A <strong>${slopeMap[c.order]}</strong> ${topoLabel} for an ${drvText}. ` +
+        `${polText}${extrasHtml}`;
     }
 
     // Render BOM table
