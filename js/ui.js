@@ -66,23 +66,85 @@ class R4AudioLabApp {
     this.initVisualizers();
     this.populateDeviceList();
 
+    // Open directly to the page in the URL hash (e.g. #crossover-designer, #box-designer)
+    const initialHash = this._getViewFromHash();
+    this.switchView(initialHash || 'dashboard', false);
+
     // Start render loop for visualizers & real-time dashboard cards
     this.startRenderLoop();
+  }
+
+  _getViewFromHash() {
+    const raw = (window.location.hash || '').replace(/^#\/?/, '').trim();
+    if (!raw) return null;
+    return document.getElementById(`view-${raw}`) ? raw : null;
   }
 
   setupNavigation() {
     const navItems = document.querySelectorAll('.nav-item');
     navItems.forEach(item => {
+      const viewName = item.dataset.view;
+      if (viewName) item.setAttribute('href', `#${viewName}`);
       item.addEventListener('click', (e) => {
         e.preventDefault();
-        const viewName = item.dataset.view;
-        this.switchView(viewName);
+        this.switchView(viewName, true);
       });
     });
+
+    // Browser Back / Forward support for hash URLs
+    window.addEventListener('hashchange', () => {
+      const target = this._getViewFromHash() || 'dashboard';
+      if (target !== this.currentView) {
+        this.switchView(target, false);
+      }
+    });
+
+    // One-click "Copy Link" button in the top bar
+    const copyUrlBtn = document.getElementById('btn-copy-page-url');
+    if (copyUrlBtn) {
+      copyUrlBtn.addEventListener('click', async () => {
+        const url = `${window.location.origin}${window.location.pathname}#${this.currentView}`;
+        try {
+          await navigator.clipboard.writeText(url);
+        } catch (e) {
+          // Fallback for non-HTTPS / older browsers
+          const ta = document.createElement('textarea');
+          ta.value = url;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+        }
+        const orig = copyUrlBtn.textContent;
+        copyUrlBtn.textContent = '✓ Link Copied!';
+        copyUrlBtn.style.borderColor = 'var(--accent-green-bright)';
+        copyUrlBtn.style.color = 'var(--accent-green-bright)';
+        setTimeout(() => {
+          copyUrlBtn.textContent = orig;
+          copyUrlBtn.style.borderColor = '';
+          copyUrlBtn.style.color = '';
+        }, 1500);
+      });
+    }
   }
 
-  switchView(viewName) {
+  switchView(viewName, updateHash = true) {
+    if (!document.getElementById(`view-${viewName}`)) return;
     this.currentView = viewName;
+
+    // Update shareable URL hash without reloading the page
+    const desiredHash = `#${viewName}`;
+    if (updateHash && window.location.hash !== desiredHash) {
+      try {
+        history.pushState(null, '', desiredHash);
+      } catch (e) {
+        window.location.hash = desiredHash;
+      }
+    } else if (!updateHash && !window.location.hash) {
+      try {
+        history.replaceState(null, '', desiredHash);
+      } catch (e) {}
+    }
 
     // Update Nav menu
     document.querySelectorAll('.nav-item').forEach(el => {
@@ -94,11 +156,14 @@ class R4AudioLabApp {
       el.classList.toggle('active', el.id === `view-${viewName}`);
     });
 
-    // Update Topbar Title
+    // Update Topbar Title & Browser Tab Title
+    const prettyTitle = viewName.replace(/-/g, ' ').toUpperCase();
     const titleEl = document.getElementById('view-title');
     if (titleEl) {
-      titleEl.innerText = viewName.toUpperCase().replace('-', ' ');
+      titleEl.innerText = prettyTitle;
     }
+    const navLabel = document.querySelector(`.nav-item[data-view="${viewName}"]`)?.textContent?.trim();
+    document.title = navLabel ? `${navLabel} — R4 AudioLab` : 'R4 AudioLab';
 
     // Refresh View Specific Controls
     if (viewName === 'speaker-test') {
@@ -2153,11 +2218,11 @@ class R4AudioLabApp {
       const showMod = level === 'moderate' || level === 'advanced';
       const showAdv = level === 'advanced';
       document.querySelectorAll('.xover-mod-only').forEach(el => {
-        if (!el.dataset.origDisplay) el.dataset.origDisplay = el.style.display || '';
+        if (el.dataset.origDisplay === undefined) el.dataset.origDisplay = el.style.display || '';
         el.style.display = showMod ? el.dataset.origDisplay : 'none';
       });
       document.querySelectorAll('.xover-adv-only').forEach(el => {
-        if (!el.dataset.origDisplay) el.dataset.origDisplay = el.style.display || '';
+        if (el.dataset.origDisplay === undefined) el.dataset.origDisplay = el.style.display || '';
         el.style.display = showAdv ? el.dataset.origDisplay : 'none';
       });
 
