@@ -2333,7 +2333,90 @@ class R4AudioLabApp {
       });
     });
 
-    // Auto-Suggest Cutoff button
+    // Optional simple Cutoff Finder (based on printed speaker frequency range)
+    const computeRangeSuggestion = () => {
+      if (!this.crossoverDesigner) return null;
+      const c = this.crossoverDesigner.config;
+      const is3 = c.topology === '3way';
+      const wfMax = Math.max(50, parseFloat(document.getElementById('xover-rng-wf-max')?.value) || 4500);
+      const midMin = Math.max(40, parseFloat(document.getElementById('xover-rng-mid-min')?.value) || 200);
+      const midMax = Math.max(200, parseFloat(document.getElementById('xover-rng-mid-max')?.value) || 6000);
+      const twMin = Math.max(20, parseFloat(document.getElementById('xover-rng-tw-min')?.value) || 2000);
+      const outEl = document.getElementById('xover-rng-result');
+      const applyBtn = document.getElementById('xover-rng-apply');
+
+      // Show midrange row only in 3-way mode
+      ['xover-rng-mid-lbl', 'xover-rng-mid-min', 'xover-rng-mid-max'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.style.display = is3 ? '' : 'none';
+      });
+
+      const round50 = (f) => Math.max(50, Math.round(f / 50) * 50);
+      const round10 = (f) => Math.max(40, Math.round(f / 10) * 10);
+
+      if (is3) {
+        const lowOk = wfMax > midMin;
+        const highOk = midMax > twMin;
+        const fLow = lowOk ? round10(Math.sqrt(Math.min(wfMax, midMax) * Math.max(midMin, 80))) : round10((wfMax + midMin) / 2);
+        const fHighSafeMin = Math.min(midMax, twMin * (c.order === 1 ? 1.5 : 1.25));
+        const fHigh = highOk ? round50(Math.sqrt(Math.max(twMin, fHighSafeMin) * midMax)) : round50((midMax + twMin) / 2);
+        if (outEl) {
+          if (!lowOk || !highOk) {
+            outEl.style.color = 'var(--accent-amber)';
+            outEl.textContent = `⚠ Gap detected — best guess: fLow ${fLow} Hz / fHigh ${fHigh} Hz`;
+          } else {
+            outEl.style.color = 'var(--accent-green-bright)';
+            outEl.textContent = `Suggested: fLow ${fLow} Hz • fHigh ${fHigh} Hz`;
+          }
+        }
+        if (applyBtn) applyBtn.disabled = false;
+        return { is3: true, fLow, fHigh };
+      }
+
+      if (wfMax <= twMin) {
+        const mid = round50((wfMax + twMin) / 2);
+        if (outEl) {
+          outEl.style.color = 'var(--accent-red)';
+          outEl.textContent = `⚠ Gap (${wfMax}–${twMin} Hz)! Consider 3-Way or wider driver.`;
+        }
+        if (applyBtn) applyBtn.disabled = false;
+        return { is3: false, fc: mid };
+      }
+
+      // Safe pick inside overlap zone (slightly above tweeter min for protection)
+      const safeFactor = c.order === 1 ? 1.5 : 1.25;
+      const safeLo = Math.min(wfMax, Math.max(twMin, twMin * safeFactor));
+      const fc = round50(Math.sqrt(safeLo * wfMax));
+      if (outEl) {
+        outEl.style.color = 'var(--accent-green-bright)';
+        outEl.textContent = `Overlap: ${twMin}–${wfMax} Hz → Suggested: ${fc} Hz`;
+      }
+      if (applyBtn) applyBtn.disabled = false;
+      return { is3: false, fc };
+    };
+
+    ['xover-rng-wf-min', 'xover-rng-wf-max', 'xover-rng-mid-min', 'xover-rng-mid-max', 'xover-rng-tw-min', 'xover-rng-tw-max'].forEach(id => {
+      document.getElementById(id)?.addEventListener('input', computeRangeSuggestion);
+    });
+    document.getElementById('xover-rng-apply')?.addEventListener('click', () => {
+      const s = computeRangeSuggestion();
+      if (!s || !this.crossoverDesigner) return;
+      if (s.is3) {
+        this.crossoverDesigner.updateConfig({ fLow: s.fLow, fHigh: s.fHigh });
+        const fl = document.getElementById('xover-flow-slider');
+        const fh = document.getElementById('xover-fhigh-slider');
+        if (fl) fl.value = s.fLow;
+        if (fh) fh.value = s.fHigh;
+      } else {
+        this.crossoverDesigner.updateConfig({ fc: s.fc });
+        const el = document.getElementById('xover-fc-slider');
+        if (el) el.value = s.fc;
+      }
+      syncAll();
+    });
+    document.getElementById('xover-topology')?.addEventListener('change', computeRangeSuggestion);
+    document.getElementById('xover-order')?.addEventListener('change', computeRangeSuggestion);
+    setTimeout(computeRangeSuggestion, 0);
     const btnSuggest = document.getElementById('xover-btn-suggest');
     if (btnSuggest) {
       btnSuggest.addEventListener('click', () => {

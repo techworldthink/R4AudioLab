@@ -1573,6 +1573,35 @@
               </div>
             </div>
 
+            <!-- Optional Simple Cutoff Finder (from box/spec-sheet freq range) -->
+            <details id="xover-range-finder" style="margin: 10px 0 12px; background: rgba(0,240,255,0.04); border: 1px solid rgba(0,240,255,0.22); border-radius: 6px; padding: 8px 10px;">
+              <summary style="cursor: pointer; font-size: 0.78rem; font-weight: 600; color: var(--accent-cyan);">
+                🎯 Help me pick a crossover frequency (Optional — from box label)
+              </summary>
+              <div style="margin-top: 8px; font-size: 0.75rem; color: var(--text-muted);">
+                Enter the frequency range printed on each speaker's box (e.g. <code>60 – 4500 Hz</code> and <code>2000 – 20000 Hz</code>):
+                <div style="display: grid; grid-template-columns: auto 1fr 1fr; gap: 6px; align-items: center; margin-top: 8px;">
+                  <span style="color: var(--accent-cyan); font-weight: 600;">Woofer</span>
+                  <input type="number" id="xover-rng-wf-min" value="60" min="15" max="10000" placeholder="Min Hz" class="form-control" style="padding: 4px 6px; font-size: 0.78rem;">
+                  <input type="number" id="xover-rng-wf-max" value="4500" min="50" max="20000" placeholder="Max Hz" class="form-control" style="padding: 4px 6px; font-size: 0.78rem;">
+
+                  <span id="xover-rng-mid-lbl" style="color: var(--accent-purple); font-weight: 600; display: none;">Midrange</span>
+                  <input type="number" id="xover-rng-mid-min" value="200" min="50" max="15000" placeholder="Min Hz" class="form-control" style="padding: 4px 6px; font-size: 0.78rem; display: none;">
+                  <input type="number" id="xover-rng-mid-max" value="6000" min="200" max="20000" placeholder="Max Hz" class="form-control" style="padding: 4px 6px; font-size: 0.78rem; display: none;">
+
+                  <span style="color: var(--accent-amber); font-weight: 600;">Tweeter</span>
+                  <input type="number" id="xover-rng-tw-min" value="2000" min="20" max="15000" placeholder="Min Hz" class="form-control" style="padding: 4px 6px; font-size: 0.78rem;">
+                  <input type="number" id="xover-rng-tw-max" value="20000" min="500" max="40000" placeholder="Max Hz" class="form-control" style="padding: 4px 6px; font-size: 0.78rem;">
+                </div>
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 8px;">
+                  <div id="xover-rng-result" style="font-family: var(--font-mono); font-size: 0.76rem; color: var(--accent-green-bright);">
+                    Overlap: 2000–4500 Hz → Suggested: 3200 Hz
+                  </div>
+                  <button type="button" id="xover-rng-apply" class="btn btn-cyan" style="padding: 3px 10px; font-size: 0.74rem;">Apply Suggested</button>
+                </div>
+              </div>
+            </details>
+
             <!-- Optional Networks & Checks -->
             <div class="xover-mod-only" style="display: flex; gap: 14px; flex-wrap: wrap; margin: 10px 0 14px; padding: 10px; background: rgba(0,0,0,0.22); border-radius: 6px; font-size: 0.8rem;">
               <label class="xover-adv-only" style="display: flex; align-items: center; gap: 6px; cursor: pointer;" title="Adds Rz + Cz across the woofer to flatten rising impedance caused by voice coil inductance (Le).">
