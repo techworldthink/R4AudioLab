@@ -70,6 +70,14 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M8 12a4 4 0 0 0 8 0M12 2v20"/></svg>
           T/S & Impedance Lab
         </a>
+        <a class="nav-item" data-view="crossover-designer">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 18h4l5-12h9"/><path d="M3 6h4l5 12h9"/></svg>
+          Crossover Designer
+        </a>
+        <a class="nav-item" data-view="box-designer">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+          Box & 3D Designer
+        </a>
         <a class="nav-item" data-view="frequency-response">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 17l6-6 4 4 8-8"/></svg>
           Frequency Response
@@ -1326,6 +1334,756 @@
           <div style="font-size: 0.82rem; color: var(--text-muted); text-align: right;">
             Compliance Equiv. Volume (Vas): <strong id="ts-param-vas" style="color: var(--text-main);">22.0 L</strong> • Sensitivity: <strong id="ts-param-sens" style="color: var(--text-main);">88.0 dB</strong>
           </div>
+        </div>
+      </section>
+
+      <!-- View: PASSIVE CROSSOVER DESIGNER & REAL-TIME SIMULATOR -->
+      <section id="view-crossover-designer" class="view-container">
+        <!-- Header & Topology Controls -->
+        <div class="card" style="margin-bottom: 20px;">
+          <div class="card-header" style="flex-wrap: wrap; gap: 12px;">
+            <div>
+              <span class="card-title" style="font-size: 1.12rem; display: flex; align-items: center; gap: 8px; color: var(--accent-cyan);">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--accent-cyan)" stroke-width="2"><path d="M3 18h4l5-12h9"/><path d="M3 6h4l5 12h9"/></svg>
+                Passive Crossover Designer & Real-Time Audio Router
+              </span>
+              <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 3px;">
+                Smart cutoff advisor, auto-generated connection diagram, standard BOM values, & live song crossover simulator
+              </div>
+            </div>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+              <button id="xover-btn-suggest" class="btn btn-cyan" style="padding: 6px 12px; font-size: 0.82rem;">✨ Auto-Suggest Cutoff</button>
+              <button id="xover-btn-import-ts" class="btn btn-preset" style="padding: 6px 12px; font-size: 0.82rem;" title="Pull Fs, Re, Le, and sensitivity from T/S Lab">⇄ Import from T/S Lab</button>
+              <button id="xover-btn-export-bom" class="btn btn-preset" style="padding: 6px 12px; font-size: 0.82rem; border-color: var(--accent-green-bright); color: var(--accent-green-bright);">💾 Export BOM (.txt)</button>
+            </div>
+          </div>
+
+          <div class="grid-3" style="gap: 14px; margin-bottom: 14px;">
+            <div class="form-group" style="margin-bottom: 0;">
+              <label for="xover-topology">System Type (Ways)</label>
+              <select id="xover-topology" class="form-control">
+                <option value="2way" selected>2-Way (Woofer + Tweeter)</option>
+                <option value="3way">3-Way (Woofer + Mid + Tweeter)</option>
+                <option value="subsat">Sub + Satellite (Sub + Main)</option>
+              </select>
+            </div>
+            <div class="form-group" style="margin-bottom: 0;">
+              <label for="xover-order">Filter Order / Slope</label>
+              <select id="xover-order" class="form-control">
+                <option value="1">1st Order (6 dB/oct — Minimal Parts)</option>
+                <option value="2" selected>2nd Order (12 dB/oct — Classic LR2/B2)</option>
+                <option value="3">3rd Order (18 dB/oct — Steeper Protection)</option>
+                <option value="4">4th Order (24 dB/oct — Steep LR4/B4)</option>
+              </select>
+            </div>
+            <div class="form-group" style="margin-bottom: 0;">
+              <label for="xover-alignment">Filter Alignment</label>
+              <select id="xover-alignment" class="form-control">
+                <option value="lr" selected>Linkwitz-Riley (Flat Summed Response)</option>
+                <option value="butterworth">Butterworth (Flat −3 dB Passband)</option>
+                <option value="bessel">Bessel (Smooth Phase / Transient)</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Driver Parameters Grid -->
+          <div id="xover-drivers-grid" class="grid-2" style="gap: 14px;">
+            <!-- Woofer / Sub Card -->
+            <div style="background: rgba(0, 240, 255, 0.04); border: 1px solid rgba(0, 240, 255, 0.25); border-radius: 6px; padding: 12px;">
+              <div style="font-size: 0.82rem; font-weight: 700; color: var(--accent-cyan); margin-bottom: 10px; letter-spacing: 0.4px;" id="xover-wf-title">WOOFER (LOW-PASS)</div>
+              <div class="grid-3" style="gap: 10px;">
+                <div class="form-group" style="margin-bottom: 0;">
+                  <label for="xover-wf-size" style="font-size: 0.75rem;">Driver Size</label>
+                  <select id="xover-wf-size" class="form-control" style="padding: 5px 8px; font-size: 0.82rem;">
+                    <option value="4">4"</option>
+                    <option value="5.25">5.25"</option>
+                    <option value="6.5" selected>6.5"</option>
+                    <option value="8">8"</option>
+                    <option value="10">10"</option>
+                    <option value="12">12"</option>
+                  </select>
+                </div>
+                <div class="form-group" style="margin-bottom: 0;">
+                  <label for="xover-wf-ohm" style="font-size: 0.75rem;">Impedance (Ω)</label>
+                  <input type="number" id="xover-wf-ohm" value="8" min="1" max="32" step="0.5" class="form-control" style="padding: 5px 8px; font-size: 0.82rem;">
+                </div>
+                <div class="form-group" style="margin-bottom: 0;">
+                  <label for="xover-wf-sens" style="font-size: 0.75rem;">Sensitivity (dB)</label>
+                  <input type="number" id="xover-wf-sens" value="88" min="70" max="115" step="0.5" class="form-control" style="padding: 5px 8px; font-size: 0.82rem;">
+                </div>
+                <div class="form-group" style="margin-bottom: 0;">
+                  <label for="xover-wf-re" style="font-size: 0.75rem;">DC Re (Ω)</label>
+                  <input type="number" id="xover-wf-re" value="5.6" min="0.5" max="32" step="0.1" class="form-control" style="padding: 5px 8px; font-size: 0.82rem;">
+                </div>
+                <div class="form-group" style="margin-bottom: 0;">
+                  <label for="xover-wf-le" style="font-size: 0.75rem;">Induct. Le (mH)</label>
+                  <input type="number" id="xover-wf-le" value="0.65" min="0" max="15" step="0.05" class="form-control" style="padding: 5px 8px; font-size: 0.82rem;">
+                </div>
+                <div class="form-group" style="margin-bottom: 0;">
+                  <label for="xover-power" style="font-size: 0.75rem;">Power (W RMS)</label>
+                  <input type="number" id="xover-power" value="50" min="5" max="1000" step="5" class="form-control" style="padding: 5px 8px; font-size: 0.82rem;">
+                </div>
+              </div>
+            </div>
+
+            <!-- Midrange Card (visible only in 3-Way mode) -->
+            <div id="xover-mid-card" style="display: none; background: rgba(163, 113, 247, 0.05); border: 1px solid rgba(163, 113, 247, 0.3); border-radius: 6px; padding: 12px;">
+              <div style="font-size: 0.82rem; font-weight: 700; color: var(--accent-purple); margin-bottom: 10px; letter-spacing: 0.4px;">MIDRANGE (BAND-PASS)</div>
+              <div class="grid-3" style="gap: 10px;">
+                <div class="form-group" style="margin-bottom: 0;">
+                  <label for="xover-mid-size" style="font-size: 0.75rem;">Driver Size</label>
+                  <select id="xover-mid-size" class="form-control" style="padding: 5px 8px; font-size: 0.82rem;">
+                    <option value="3">3"</option>
+                    <option value="4" selected>4"</option>
+                    <option value="5">5"</option>
+                    <option value="6.5">6.5"</option>
+                  </select>
+                </div>
+                <div class="form-group" style="margin-bottom: 0;">
+                  <label for="xover-mid-ohm" style="font-size: 0.75rem;">Impedance (Ω)</label>
+                  <input type="number" id="xover-mid-ohm" value="8" min="1" max="32" step="0.5" class="form-control" style="padding: 5px 8px; font-size: 0.82rem;">
+                </div>
+                <div class="form-group" style="margin-bottom: 0;">
+                  <label for="xover-mid-sens" style="font-size: 0.75rem;">Sensitivity (dB)</label>
+                  <input type="number" id="xover-mid-sens" value="89" min="70" max="115" step="0.5" class="form-control" style="padding: 5px 8px; font-size: 0.82rem;">
+                </div>
+              </div>
+              <div style="font-size: 0.74rem; color: var(--text-muted); margin-top: 10px;">
+                Uses combined HPF (@ fLow) + LPF (@ fHigh) to isolate vocal & midrange band.
+              </div>
+            </div>
+
+            <!-- Tweeter / Main Card -->
+            <div style="background: rgba(210, 153, 34, 0.05); border: 1px solid rgba(255, 170, 0, 0.25); border-radius: 6px; padding: 12px;">
+              <div style="font-size: 0.82rem; font-weight: 700; color: var(--accent-amber); margin-bottom: 10px; letter-spacing: 0.4px;" id="xover-tw-title">TWEETER (HIGH-PASS)</div>
+              <div class="grid-3" style="gap: 10px;">
+                <div class="form-group" style="margin-bottom: 0;">
+                  <label for="xover-tw-type" style="font-size: 0.75rem;">Driver Type</label>
+                  <select id="xover-tw-type" class="form-control" style="padding: 5px 8px; font-size: 0.82rem;">
+                    <option value="dome" selected>1" Silk/Metal Dome</option>
+                    <option value="horn">Horn / Compression</option>
+                    <option value="ribbon">Ribbon / Planar</option>
+                  </select>
+                </div>
+                <div class="form-group" style="margin-bottom: 0;">
+                  <label for="xover-tw-ohm" style="font-size: 0.75rem;">Impedance (Ω)</label>
+                  <input type="number" id="xover-tw-ohm" value="8" min="1" max="32" step="0.5" class="form-control" style="padding: 5px 8px; font-size: 0.82rem;">
+                </div>
+                <div class="form-group" style="margin-bottom: 0;">
+                  <label for="xover-tw-sens" style="font-size: 0.75rem;">Sensitivity (dB)</label>
+                  <input type="number" id="xover-tw-sens" value="91" min="70" max="115" step="0.5" class="form-control" style="padding: 5px 8px; font-size: 0.82rem;">
+                </div>
+                <div class="form-group" style="margin-bottom: 0;">
+                  <label for="xover-tw-fs" style="font-size: 0.75rem;">Tweeter Fs (Hz)</label>
+                  <input type="number" id="xover-tw-fs" value="950" min="100" max="4000" step="10" class="form-control" style="padding: 5px 8px; font-size: 0.82rem;">
+                </div>
+              </div>
+              <div style="font-size: 0.74rem; color: var(--text-muted); margin-top: 8px;">
+                Safety Rule: keep crossover ≥ <strong id="xover-fs-floor-inline" style="color: var(--accent-amber);">1900 Hz</strong> (2×Fs for 2nd–4th order).
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Cutoff Frequency Controls + Smart Advisor + Live Graph -->
+        <div class="grid-2" style="margin-bottom: 20px;">
+          <!-- Left: Frequency Sliders & Advisor -->
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title">Crossover Frequency & Smart Advisor</span>
+              <span id="xover-polarity-badge" class="card-badge badge-warning">INVERT TWEETER (−/+)</span>
+            </div>
+
+            <!-- 2-Way / Sub+Sat Single Frequency Control -->
+            <div id="xover-fc-single-wrap" class="form-group">
+              <label for="xover-fc-slider">
+                Crossover Frequency (fc):
+                <strong id="xover-fc-display" style="color: var(--accent-cyan); font-family: var(--font-mono);">3000 Hz</strong>
+              </label>
+              <input type="range" id="xover-fc-slider" min="50" max="8000" step="10" value="3000" class="form-control" style="cursor: pointer;">
+              <div class="preset-bar" style="margin-top: 6px; display: flex; gap: 5px; flex-wrap: wrap;">
+                <button class="btn-preset xover-quick-fc" data-fc="80">80Hz</button>
+                <button class="btn-preset xover-quick-fc" data-fc="100">100Hz</button>
+                <button class="btn-preset xover-quick-fc" data-fc="1800">1.8k</button>
+                <button class="btn-preset xover-quick-fc" data-fc="2200">2.2k</button>
+                <button class="btn-preset xover-quick-fc" data-fc="2500">2.5k</button>
+                <button class="btn-preset xover-quick-fc" data-fc="3000">3.0k</button>
+                <button class="btn-preset xover-quick-fc" data-fc="3500">3.5k</button>
+                <button class="btn-preset xover-quick-fc" data-fc="4000">4.0k</button>
+              </div>
+            </div>
+
+            <!-- 3-Way Dual Frequency Controls -->
+            <div id="xover-fc-3way-wrap" style="display: none;">
+              <div class="form-group">
+                <label for="xover-flow-slider">
+                  Woofer / Mid Split (fLow):
+                  <strong id="xover-flow-display" style="color: var(--accent-cyan); font-family: var(--font-mono);">400 Hz</strong>
+                </label>
+                <input type="range" id="xover-flow-slider" min="100" max="1500" step="10" value="400" class="form-control" style="cursor: pointer;">
+              </div>
+              <div class="form-group">
+                <label for="xover-fhigh-slider">
+                  Mid / Tweeter Split (fHigh):
+                  <strong id="xover-fhigh-display" style="color: var(--accent-amber); font-family: var(--font-mono);">3000 Hz</strong>
+                </label>
+                <input type="range" id="xover-fhigh-slider" min="1200" max="8000" step="50" value="3000" class="form-control" style="cursor: pointer;">
+              </div>
+            </div>
+
+            <!-- Optional Networks & Checks -->
+            <div style="display: flex; gap: 14px; flex-wrap: wrap; margin: 10px 0 14px; padding: 10px; background: rgba(0,0,0,0.22); border-radius: 6px; font-size: 0.8rem;">
+              <label style="display: flex; align-items: center; gap: 6px; cursor: pointer;">
+                <input type="checkbox" id="xover-opt-zobel" checked> Woofer Zobel (Rz/Cz)
+              </label>
+              <label style="display: flex; align-items: center; gap: 6px; cursor: pointer;">
+                <input type="checkbox" id="xover-opt-lpad" checked> L-Pad Level Match
+              </label>
+              <label style="display: flex; align-items: center; gap: 6px; cursor: pointer; color: var(--accent-red);">
+                <input type="checkbox" id="xover-opt-flip-sim"> Show Wrong-Polarity Null
+              </label>
+            </div>
+
+            <!-- Advisor Output -->
+            <div style="background: rgba(0,0,0,0.28); border-radius: 6px; padding: 12px; border-left: 3px solid var(--accent-cyan);">
+              <div style="font-size: 0.78rem; font-weight: 700; color: var(--text-main); margin-bottom: 6px;">HOW TO DECIDE — LIVE ADVISOR</div>
+              <div id="xover-advisor-stats" style="font-size: 0.78rem; font-family: var(--font-mono); color: var(--accent-cyan); margin-bottom: 6px;">
+                Tweeter Floor: 1900 Hz • Woofer Beaming: ~2077 Hz • Safe Zone: 1900–3012 Hz
+              </div>
+              <div id="xover-advisor-messages" style="font-size: 0.78rem; color: var(--text-muted); line-height: 1.5;"></div>
+              <div id="xover-part-ratings" style="font-size: 0.75rem; color: var(--accent-green-bright); margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border-color);"></div>
+            </div>
+          </div>
+
+          <!-- Right: Combined Frequency Response Plot -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <span class="card-title">Combined Crossover Response (Simulated)</span>
+                <div style="font-size: 0.75rem; color: var(--text-muted);">Individual passbands + summed acoustic output (shaded green = safe zone)</div>
+              </div>
+              <span class="card-badge badge-calibrated">20Hz–20kHz</span>
+            </div>
+            <div class="canvas-container" style="height: 290px;">
+              <canvas id="xover-response-canvas"></canvas>
+            </div>
+            <div id="xover-sum-note" style="font-size: 0.78rem; color: var(--text-muted); margin-top: 8px;"></div>
+          </div>
+        </div>
+
+        <!-- Auto-Generated Final Connection Diagram (SVG) -->
+        <div class="card" style="margin-bottom: 20px;">
+          <div class="card-header" style="flex-wrap: wrap; gap: 8px;">
+            <div>
+              <span class="card-title" style="color: var(--accent-cyan);">Final Connection Diagram (Auto-Generated with Standard Values)</span>
+              <div style="font-size: 0.75rem; color: var(--text-muted);">Updates live whenever you change topology, impedance, cutoff frequency, order, Zobel, or L-Pad</div>
+            </div>
+            <span class="card-badge badge-realtime">LIVE SCHEMATIC</span>
+          </div>
+          <div id="xover-schematic-container" style="width: 100%; overflow-x: auto;"></div>
+        </div>
+
+        <!-- REAL-TIME ACTIVE CROSSOVER SIMULATOR & SONG ROUTER -->
+        <div class="card" style="margin-bottom: 20px; border-left: 4px solid var(--accent-purple);">
+          <div class="card-header" style="flex-wrap: wrap; gap: 10px;">
+            <div>
+              <span class="card-title" style="color: var(--accent-purple); font-size: 1.02rem;">🎧 Real-Time Crossover Simulator — Play Song & Route Per Driver</span>
+              <div style="font-size: 0.78rem; color: var(--text-muted);">
+                Load a song (or Pink Noise) and split it using your live crossover settings above — send e.g. <strong>Tweeter → Left (L)</strong> and <strong>Woofer → Right (R)</strong>, or up to 3 separate output sockets!
+              </div>
+            </div>
+            <span id="xsim-hw-badge" class="card-badge badge-calibrated">STEREO (L / R)</span>
+          </div>
+
+          <!-- Audio Source & Playback Bar -->
+          <div style="background: rgba(0,0,0,0.28); border: 1px solid var(--border-color); border-radius: 6px; padding: 12px; margin-bottom: 14px;">
+            <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+              <label class="btn btn-preset" style="cursor: pointer; border-color: var(--accent-cyan); color: var(--accent-cyan); padding: 6px 12px; font-size: 0.82rem;">
+                📂 Load Song
+                <input type="file" id="xsim-file-input" accept="audio/*" style="display: none;">
+              </label>
+              <button id="xsim-src-pink" class="btn btn-preset" style="padding: 6px 10px; font-size: 0.8rem;">Pink Noise</button>
+              <button id="xsim-src-white" class="btn btn-preset" style="padding: 6px 10px; font-size: 0.8rem;">White Noise</button>
+              <button id="xsim-btn-play" class="btn btn-primary" style="padding: 6px 16px; font-size: 0.85rem; background-color: var(--accent-purple);">▶ Play Simulator</button>
+              <label style="display: flex; align-items: center; gap: 5px; font-size: 0.78rem; color: var(--text-muted); cursor: pointer;">
+                <input type="checkbox" id="xsim-loop" checked> Loop
+              </label>
+              <label style="display: flex; align-items: center; gap: 5px; font-size: 0.78rem; color: var(--accent-green-bright); cursor: pointer;" title="Prevents sudden peaks from damaging tweeters">
+                <input type="checkbox" id="xsim-limiter" checked> Safety Limiter
+              </label>
+              <div style="display: flex; align-items: center; gap: 8px; margin-left: auto;">
+                <span style="font-size: 0.76rem; color: var(--text-muted);">Master:</span>
+                <input type="range" id="xsim-master-vol" min="0" max="100" value="45" style="width: 100px; cursor: pointer;">
+                <span id="xsim-master-vol-label" style="font-size: 0.76rem; font-family: var(--font-mono); color: var(--accent-cyan); width: 34px;">45%</span>
+              </div>
+            </div>
+
+            <div style="display: flex; align-items: center; gap: 10px; margin-top: 10px;">
+              <span id="xsim-track-name" style="font-size: 0.78rem; color: var(--text-muted); min-width: 160px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">No song loaded — select a file or Pink Noise</span>
+              <input type="range" id="xsim-seek" min="0" max="100" value="0" step="0.1" style="flex: 1; cursor: pointer;">
+              <span id="xsim-time" style="font-size: 0.75rem; font-family: var(--font-mono); color: var(--text-muted);">0:00 / 0:00</span>
+            </div>
+          </div>
+
+          <!-- Routing Mode Selector -->
+          <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
+            <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+              <span style="font-size: 0.8rem; color: var(--text-muted);">Output Routing Mode:</span>
+              <button id="xsim-mode-channel" class="btn btn-preset active-mode" style="padding: 4px 10px; font-size: 0.78rem; border-color: var(--accent-cyan); color: var(--accent-cyan);">Channel Matrix (L / R / Multi-Ch)</button>
+              <button id="xsim-mode-device" class="btn btn-preset" style="padding: 4px 10px; font-size: 0.78rem;">Separate Output Sockets (Multi-DAC)</button>
+              <button id="xsim-btn-refresh-outputs" class="btn btn-preset" style="padding: 4px 10px; font-size: 0.78rem;">↻ Detect Outputs</button>
+            </div>
+            <div id="xsim-routing-hint" style="font-size: 0.75rem; color: var(--text-muted);">
+              Tip: Route Tweeter → L and Woofer → R to audition each driver independently on stereo outputs.
+            </div>
+          </div>
+
+          <!-- Per-Band Routing Strips -->
+          <div id="xsim-bands-container" style="display: flex; flex-direction: column; gap: 10px;">
+            <!-- Woofer Strip -->
+            <div id="xsim-strip-woofer" style="background: rgba(0, 240, 255, 0.04); border: 1px solid rgba(0, 240, 255, 0.25); border-radius: 6px; padding: 10px 12px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+              <div style="min-width: 145px;">
+                <div style="font-size: 0.82rem; font-weight: 700; color: var(--accent-cyan);" id="xsim-label-woofer">WOOFER (LPF ≤3000Hz)</div>
+                <div style="font-size: 0.72rem; color: var(--text-muted);">Low frequencies</div>
+              </div>
+              <select id="xsim-route-woofer" class="form-control xsim-ch-select" style="width: 135px; padding: 4px 8px; font-size: 0.8rem;">
+                <option value="L">Left (Ch 1)</option>
+                <option value="R" selected>Right (Ch 2)</option>
+                <option value="LR">Both (L + R)</option>
+                <option value="mute">Muted</option>
+              </select>
+              <select id="xsim-dev-woofer" class="form-control xsim-dev-select" style="width: 210px; padding: 4px 8px; font-size: 0.8rem; display: none;">
+                <option value="">Default Output</option>
+              </select>
+              <button id="xsim-solo-woofer" class="btn btn-preset" style="padding: 3px 9px; font-size: 0.75rem;" title="Solo Woofer">S</button>
+              <button id="xsim-mute-woofer" class="btn btn-preset" style="padding: 3px 9px; font-size: 0.75rem;" title="Mute Woofer">M</button>
+              <button id="xsim-inv-woofer" class="btn btn-preset" style="padding: 3px 8px; font-size: 0.75rem;" title="Polarity Invert">+ Normal</button>
+              <div style="display: flex; align-items: center; gap: 6px;">
+                <span style="font-size: 0.72rem; color: var(--text-muted);">Trim:</span>
+                <input type="range" id="xsim-trim-woofer" min="-24" max="6" step="0.5" value="0" style="width: 80px; cursor: pointer;">
+                <span id="xsim-trim-val-woofer" style="font-size: 0.72rem; font-family: var(--font-mono); width: 42px;">0.0 dB</span>
+              </div>
+              <div style="flex: 1; min-width: 110px; display: flex; align-items: center; gap: 6px;">
+                <div class="meter-bar" style="flex: 1; margin: 0; height: 8px;"><div id="xsim-meter-woofer" class="meter-fill" style="width: 0%; background: var(--accent-cyan);"></div></div>
+                <span id="xsim-db-woofer" style="font-size: 0.72rem; font-family: var(--font-mono); color: var(--text-muted); width: 44px; text-align: right;">-∞</span>
+              </div>
+            </div>
+
+            <!-- Midrange Strip (3-Way only) -->
+            <div id="xsim-strip-mid" style="display: none; background: rgba(163, 113, 247, 0.05); border: 1px solid rgba(163, 113, 247, 0.3); border-radius: 6px; padding: 10px 12px; align-items: center; gap: 12px; flex-wrap: wrap;">
+              <div style="min-width: 145px;">
+                <div style="font-size: 0.82rem; font-weight: 700; color: var(--accent-purple);" id="xsim-label-mid">MID (BPF 400–3000Hz)</div>
+                <div style="font-size: 0.72rem; color: var(--text-muted);">Vocal / midrange</div>
+              </div>
+              <select id="xsim-route-mid" class="form-control xsim-ch-select" style="width: 135px; padding: 4px 8px; font-size: 0.8rem;">
+                <option value="L">Left (Ch 1)</option>
+                <option value="R">Right (Ch 2)</option>
+                <option value="LR" selected>Both (L + R)</option>
+                <option value="mute">Muted</option>
+              </select>
+              <select id="xsim-dev-mid" class="form-control xsim-dev-select" style="width: 210px; padding: 4px 8px; font-size: 0.8rem; display: none;">
+                <option value="">Default Output</option>
+              </select>
+              <button id="xsim-solo-mid" class="btn btn-preset" style="padding: 3px 9px; font-size: 0.75rem;" title="Solo Midrange">S</button>
+              <button id="xsim-mute-mid" class="btn btn-preset" style="padding: 3px 9px; font-size: 0.75rem;" title="Mute Midrange">M</button>
+              <button id="xsim-inv-mid" class="btn btn-preset" style="padding: 3px 8px; font-size: 0.75rem;" title="Polarity Invert">+ Normal</button>
+              <div style="display: flex; align-items: center; gap: 6px;">
+                <span style="font-size: 0.72rem; color: var(--text-muted);">Trim:</span>
+                <input type="range" id="xsim-trim-mid" min="-24" max="6" step="0.5" value="0" style="width: 80px; cursor: pointer;">
+                <span id="xsim-trim-val-mid" style="font-size: 0.72rem; font-family: var(--font-mono); width: 42px;">0.0 dB</span>
+              </div>
+              <div style="flex: 1; min-width: 110px; display: flex; align-items: center; gap: 6px;">
+                <div class="meter-bar" style="flex: 1; margin: 0; height: 8px;"><div id="xsim-meter-mid" class="meter-fill" style="width: 0%; background: var(--accent-purple);"></div></div>
+                <span id="xsim-db-mid" style="font-size: 0.72rem; font-family: var(--font-mono); color: var(--text-muted); width: 44px; text-align: right;">-∞</span>
+              </div>
+            </div>
+
+            <!-- Tweeter Strip -->
+            <div id="xsim-strip-tweeter" style="background: rgba(255, 170, 0, 0.05); border: 1px solid rgba(255, 170, 0, 0.28); border-radius: 6px; padding: 10px 12px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+              <div style="min-width: 145px;">
+                <div style="font-size: 0.82rem; font-weight: 700; color: var(--accent-amber);" id="xsim-label-tweeter">TWEETER (HPF ≥3000Hz)</div>
+                <div style="font-size: 0.72rem; color: var(--text-muted);">High frequencies</div>
+              </div>
+              <select id="xsim-route-tweeter" class="form-control xsim-ch-select" style="width: 135px; padding: 4px 8px; font-size: 0.8rem;">
+                <option value="L" selected>Left (Ch 1)</option>
+                <option value="R">Right (Ch 2)</option>
+                <option value="LR">Both (L + R)</option>
+                <option value="mute">Muted</option>
+              </select>
+              <select id="xsim-dev-tweeter" class="form-control xsim-dev-select" style="width: 210px; padding: 4px 8px; font-size: 0.8rem; display: none;">
+                <option value="">Default Output</option>
+              </select>
+              <button id="xsim-solo-tweeter" class="btn btn-preset" style="padding: 3px 9px; font-size: 0.75rem;" title="Solo Tweeter">S</button>
+              <button id="xsim-mute-tweeter" class="btn btn-preset" style="padding: 3px 9px; font-size: 0.75rem;" title="Mute Tweeter">M</button>
+              <button id="xsim-inv-tweeter" class="btn btn-preset" style="padding: 3px 8px; font-size: 0.75rem; border-color: var(--accent-red); color: var(--accent-red);" title="Polarity Invert">− Inverted</button>
+              <div style="display: flex; align-items: center; gap: 6px;">
+                <span style="font-size: 0.72rem; color: var(--text-muted);">Trim:</span>
+                <input type="range" id="xsim-trim-tweeter" min="-24" max="6" step="0.5" value="0" style="width: 80px; cursor: pointer;">
+                <span id="xsim-trim-val-tweeter" style="font-size: 0.72rem; font-family: var(--font-mono); width: 42px;">0.0 dB</span>
+              </div>
+              <div style="flex: 1; min-width: 110px; display: flex; align-items: center; gap: 6px;">
+                <div class="meter-bar" style="flex: 1; margin: 0; height: 8px;"><div id="xsim-meter-tweeter" class="meter-fill" style="width: 0%; background: var(--accent-amber);"></div></div>
+                <span id="xsim-db-tweeter" style="font-size: 0.72rem; font-family: var(--font-mono); color: var(--text-muted); width: 44px; text-align: right;">-∞</span>
+              </div>
+            </div>
+          </div>
+
+          <div style="margin-top: 10px; font-size: 0.74rem; color: var(--text-muted);">
+            <strong>Safety Tip:</strong> Always start at low volume when testing a bare tweeter directly from an amplifier. Using <em>Separate Output Sockets</em> works in Chrome/Edge (note: separate USB/internal sound cards may have slight clock latency relative to each other; a single stereo or multi-channel USB interface stays sample-accurate).
+          </div>
+        </div>
+
+        <!-- BOM Parts Table & Quick Reference Guide -->
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title">Component List (Per Speaker)</span>
+              <span class="card-badge badge-estimated">×2 FOR STEREO</span>
+            </div>
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>Part</th>
+                  <th>Role</th>
+                  <th>Exact Value</th>
+                  <th>Standard Part</th>
+                  <th>Diff</th>
+                </tr>
+              </thead>
+              <tbody id="xover-bom-tbody"></tbody>
+            </table>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title">Typical Cutoff Reference Guide</span>
+              <span class="card-badge badge-calibrated">BEGINNER TIP</span>
+            </div>
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>Driver Setup</th>
+                  <th>Suggested fc</th>
+                  <th>Slope</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td>Subwoofer + Main</td><td class="mono">80 – 100 Hz</td><td>2nd / 4th</td></tr>
+                <tr><td>10" Woofer + 1" Tw</td><td class="mono">1.5 – 2.2 kHz</td><td>2nd / 3rd</td></tr>
+                <tr><td>8" Woofer + 1" Tw</td><td class="mono">1.8 – 2.5 kHz</td><td>2nd (LR2)</td></tr>
+                <tr><td>6.5" Woofer + 1" Tw</td><td class="mono">2.2 – 3.2 kHz</td><td>2nd (LR2)</td></tr>
+                <tr><td>5.25" Woofer + 1" Tw</td><td class="mono">2.5 – 3.5 kHz</td><td>2nd (LR2)</td></tr>
+                <tr><td>3-Way (8" + 4" + 1")</td><td class="mono">400 Hz / 3 kHz</td><td>2nd (LR2)</td></tr>
+              </tbody>
+            </table>
+            <p style="font-size: 0.76rem; color: var(--text-muted); margin-top: 10px; line-height: 1.5;">
+              <strong>Golden Rule:</strong> Keep tweeter crossover at least <strong>2× its Fs</strong> (3× for 1st order) and stay near or below the woofer's beaming frequency (<code>13,500 ÷ diameter_in</code>).
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- View: SPEAKER BOX / ENCLOSURE 2D & 3D DESIGNER -->
+      <section id="view-box-designer" class="view-container">
+        <!-- Box Dimensions & Board Thickness Card -->
+        <div class="card" style="margin-bottom: 20px;">
+          <div class="card-header" style="flex-wrap: wrap; gap: 10px;">
+            <div>
+              <span class="card-title" style="font-size: 1.12rem; color: var(--accent-cyan);">Speaker Box Designer — 2D Layout & 3D Render</span>
+              <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">
+                Set external size, board type & thickness per side, drag drivers to test fit, and wrap each side with materials or vinyl photos
+              </div>
+            </div>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+              <button id="box-btn-match-ts" class="btn btn-preset" style="padding: 6px 12px; font-size: 0.82rem;" title="Adjust box depth to match T/S Lab sealed volume">⇄ Match T/S Sealed Vol</button>
+              <button id="box-btn-match-ts-ported" class="btn btn-preset" style="padding: 6px 12px; font-size: 0.82rem;" title="Adjust box depth to match T/S Lab ported volume">⇄ Match T/S Ported Vol</button>
+              <button id="box-btn-export-cutlist" class="btn btn-preset" style="padding: 6px 12px; font-size: 0.82rem; border-color: var(--accent-green-bright); color: var(--accent-green-bright);">💾 Export Cut List</button>
+            </div>
+          </div>
+
+          <div class="grid-4" style="gap: 12px; margin-bottom: 12px;">
+            <div class="form-group" style="margin-bottom: 0;">
+              <label for="box-width">External Width — W (mm)</label>
+              <input type="number" id="box-width" value="230" min="60" max="1500" step="5" class="form-control">
+            </div>
+            <div class="form-group" style="margin-bottom: 0;">
+              <label for="box-height">External Height — H (mm)</label>
+              <input type="number" id="box-height" value="380" min="60" max="2000" step="5" class="form-control">
+            </div>
+            <div class="form-group" style="margin-bottom: 0;">
+              <label for="box-depth">External Depth / Breadth — D (mm)</label>
+              <input type="number" id="box-depth" value="270" min="60" max="1500" step="5" class="form-control">
+            </div>
+            <div class="form-group" style="margin-bottom: 0;">
+              <label for="box-material">Board Material</label>
+              <select id="box-material" class="form-control">
+                <option value="mdf" selected>MDF (720 kg/m³)</option>
+                <option value="plywood">Birch Plywood (680 kg/m³)</option>
+                <option value="solid_wood">Solid Hardwood (620 kg/m³)</option>
+                <option value="particleboard">Particleboard (650 kg/m³)</option>
+                <option value="acrylic">Cast Acrylic (1180 kg/m³)</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Per-Side Board Thickness -->
+          <div style="background: rgba(0,0,0,0.22); border: 1px solid var(--border-color); border-radius: 6px; padding: 10px 12px;">
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; flex-wrap: wrap; gap: 8px;">
+              <span style="font-size: 0.78rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase;">Board Thickness Per Side (mm)</span>
+              <label style="display: flex; align-items: center; gap: 6px; font-size: 0.78rem; color: var(--accent-cyan); cursor: pointer;">
+                <input type="checkbox" id="box-lock-thick" checked> Lock all sides to same thickness
+              </label>
+            </div>
+            <div style="display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px;">
+              <div><label for="box-t-front" style="font-size: 0.72rem; color: var(--text-muted);">Front</label><input type="number" id="box-t-front" value="18" min="3" max="80" step="1" class="form-control box-thick-input" data-side="front" style="padding: 4px 6px; font-size: 0.8rem;"></div>
+              <div><label for="box-t-back" style="font-size: 0.72rem; color: var(--text-muted);">Back</label><input type="number" id="box-t-back" value="18" min="3" max="80" step="1" class="form-control box-thick-input" data-side="back" style="padding: 4px 6px; font-size: 0.8rem;"></div>
+              <div><label for="box-t-left" style="font-size: 0.72rem; color: var(--text-muted);">Left</label><input type="number" id="box-t-left" value="18" min="3" max="80" step="1" class="form-control box-thick-input" data-side="left" style="padding: 4px 6px; font-size: 0.8rem;"></div>
+              <div><label for="box-t-right" style="font-size: 0.72rem; color: var(--text-muted);">Right</label><input type="number" id="box-t-right" value="18" min="3" max="80" step="1" class="form-control box-thick-input" data-side="right" style="padding: 4px 6px; font-size: 0.8rem;"></div>
+              <div><label for="box-t-top" style="font-size: 0.72rem; color: var(--text-muted);">Top</label><input type="number" id="box-t-top" value="18" min="3" max="80" step="1" class="form-control box-thick-input" data-side="top" style="padding: 4px 6px; font-size: 0.8rem;"></div>
+              <div><label for="box-t-bottom" style="font-size: 0.72rem; color: var(--text-muted);">Bottom</label><input type="number" id="box-t-bottom" value="18" min="3" max="80" step="1" class="form-control box-thick-input" data-side="bottom" style="padding: 4px 6px; font-size: 0.8rem;"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Live Volume & Weight Summary -->
+        <div class="grid-4" style="margin-bottom: 20px;">
+          <div class="card">
+            <div class="card-title">Internal Volume</div>
+            <div id="box-stat-vol" class="card-value" style="font-size: 1.4rem; color: var(--accent-cyan);">15.72 <span class="card-unit">L</span></div>
+            <div class="card-unit">Gross interior before drivers/bracing</div>
+          </div>
+          <div class="card">
+            <div class="card-title">Internal Dimensions</div>
+            <div id="box-stat-int" class="card-value" style="font-size: 1.15rem;">194×344×234 <span class="card-unit">mm</span></div>
+            <div class="card-unit">Usable cavity (W × H × D)</div>
+          </div>
+          <div class="card">
+            <div class="card-title">Est. Board Weight</div>
+            <div id="box-stat-weight" class="card-value" style="font-size: 1.4rem; color: var(--accent-amber);">5.5 <span class="card-unit">kg</span></div>
+            <div class="card-unit">Empty cabinet wood/board weight</div>
+          </div>
+          <div class="card">
+            <div class="card-title">Vinyl / Wrap Area</div>
+            <div id="box-stat-area" class="card-value" style="font-size: 1.4rem; color: var(--accent-green-bright);">0.504 <span class="card-unit">m²</span></div>
+            <div class="card-unit">Total exterior surface area</div>
+          </div>
+        </div>
+
+        <!-- 2D Baffle Blueprint & Interactive 3D Render -->
+        <div class="grid-2" style="margin-bottom: 20px;">
+          <!-- 2D Blueprint -->
+          <div class="card">
+            <div class="card-header" style="flex-wrap: wrap; gap: 8px;">
+              <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <span class="card-title" style="color: var(--accent-cyan);">2D Layout Designer</span>
+                <button id="box-face-front" class="btn btn-preset active-mode" style="padding: 3px 9px; font-size: 0.75rem; border-color: var(--accent-cyan); color: var(--accent-cyan);">Front Baffle</button>
+                <button id="box-face-back" class="btn btn-preset" style="padding: 3px 9px; font-size: 0.75rem;">Back Panel</button>
+              </div>
+              <span id="box-fit-badge" class="card-badge badge-calibrated">✓ ALL FIT</span>
+            </div>
+            <div class="canvas-container" style="height: 380px; cursor: grab;">
+              <canvas id="box-2d-canvas"></canvas>
+            </div>
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-top: 8px; flex-wrap: wrap; gap: 8px; font-size: 0.76rem; color: var(--text-muted);">
+              <span>Drag drivers directly on canvas • Dashed amber = inner wall edge</span>
+              <div style="display: flex; gap: 10px;">
+                <label style="cursor: pointer;"><input type="checkbox" id="box-opt-walls" checked> Walls</label>
+                <label style="cursor: pointer;"><input type="checkbox" id="box-opt-snap-center" checked> Center Snap</label>
+                <label style="cursor: pointer;"><input type="checkbox" id="box-opt-dims" checked> Rulers</label>
+              </div>
+            </div>
+            <div id="box-fit-messages" style="margin-top: 8px; font-size: 0.78rem; line-height: 1.5;"></div>
+          </div>
+
+          <!-- 3D Render -->
+          <div class="card">
+            <div class="card-header" style="flex-wrap: wrap; gap: 8px;">
+              <span class="card-title" style="color: var(--accent-purple);">3D Final Render (Interactive)</span>
+              <div style="display: flex; gap: 4px; flex-wrap: wrap;">
+                <button class="btn btn-preset box-cam-btn" data-cam="iso" style="padding: 3px 7px; font-size: 0.72rem;">3/4</button>
+                <button class="btn btn-preset box-cam-btn" data-cam="front" style="padding: 3px 7px; font-size: 0.72rem;">Front</button>
+                <button class="btn btn-preset box-cam-btn" data-cam="back" style="padding: 3px 7px; font-size: 0.72rem;">Back</button>
+                <button class="btn btn-preset box-cam-btn" data-cam="left" style="padding: 3px 7px; font-size: 0.72rem;">L</button>
+                <button class="btn btn-preset box-cam-btn" data-cam="right" style="padding: 3px 7px; font-size: 0.72rem;">R</button>
+                <button class="btn btn-preset box-cam-btn" data-cam="top" style="padding: 3px 7px; font-size: 0.72rem;">Top</button>
+                <button id="box-btn-spin" class="btn btn-preset" style="padding: 3px 7px; font-size: 0.72rem;">↻ Spin</button>
+                <button id="box-btn-snap" class="btn btn-preset" style="padding: 3px 7px; font-size: 0.72rem; border-color: var(--accent-cyan); color: var(--accent-cyan);">📸 PNG</button>
+              </div>
+            </div>
+            <div class="canvas-container" style="height: 380px; cursor: grab;">
+              <canvas id="box-3d-canvas"></canvas>
+            </div>
+            <div style="margin-top: 8px; font-size: 0.76rem; color: var(--text-muted); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px;">
+              <span>Drag to orbit 360° • Scroll wheel to zoom</span>
+              <span>Drivers & uploaded vinyl photos render live</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Driver Placement Inspector + Per-Side Material & Vinyl Photo Upload -->
+        <div class="grid-2" style="margin-bottom: 20px;">
+          <!-- Driver / Cutout Manager -->
+          <div class="card">
+            <div class="card-header" style="flex-wrap: wrap; gap: 8px;">
+              <span class="card-title">Drivers & Cutouts</span>
+              <div style="display: flex; gap: 6px; align-items: center;">
+                <select id="box-add-template" class="form-control" style="padding: 4px 8px; font-size: 0.78rem; width: 150px;">
+                  <option value="woofer_65">6.5" Woofer (Circle)</option>
+                  <option value="woofer_8">8" Woofer (Circle)</option>
+                  <option value="woofer_10">10" Woofer (Circle)</option>
+                  <option value="mid_4">4" Midrange (Circle)</option>
+                  <option value="tweeter_1">1" Dome Tweeter</option>
+                  <option value="oval_6x9">6×9" Oval Driver</option>
+                  <option value="port_round">Round Bass Port</option>
+                  <option value="slot_port">Slot Port (Capsule)</option>
+                  <option value="terminal">Terminal Cup (Rect)</option>
+                  <option value="amp_plate">Amp Plate (Rect)</option>
+                </select>
+                <button id="box-btn-add-driver" class="btn btn-cyan" style="padding: 4px 10px; font-size: 0.78rem;">+ Add</button>
+              </div>
+            </div>
+
+            <div id="box-driver-editor" style="font-size: 0.82rem;">
+              <div class="grid-3" style="gap: 8px; margin-bottom: 8px;">
+                <div class="form-group" style="margin-bottom: 0;">
+                  <label for="box-drv-name" style="font-size: 0.72rem;">Label</label>
+                  <input type="text" id="box-drv-name" class="form-control" style="padding: 4px 6px; font-size: 0.8rem;">
+                </div>
+                <div class="form-group" style="margin-bottom: 0;">
+                  <label for="box-drv-shape" style="font-size: 0.72rem;">Shape</label>
+                  <select id="box-drv-shape" class="form-control" style="padding: 4px 6px; font-size: 0.8rem;">
+                    <option value="circle">Circle</option>
+                    <option value="oval">Oval / Ellipse</option>
+                    <option value="rect">Rounded Rect</option>
+                    <option value="capsule">Capsule / Slot</option>
+                  </select>
+                </div>
+                <div class="form-group" style="margin-bottom: 0;">
+                  <label for="box-drv-role" style="font-size: 0.72rem;">Type (3D Look)</label>
+                  <select id="box-drv-role" class="form-control" style="padding: 4px 6px; font-size: 0.8rem;">
+                    <option value="woofer">Woofer</option>
+                    <option value="midrange">Midrange</option>
+                    <option value="tweeter">Tweeter</option>
+                    <option value="port">Round Port</option>
+                    <option value="slot_port">Slot Port</option>
+                    <option value="terminal">Terminal Cup</option>
+                    <option value="amp_plate">Amp Plate</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="grid-4" style="gap: 8px; margin-bottom: 8px;">
+                <div><label for="box-drv-ow" style="font-size: 0.72rem; color: var(--text-muted);">Outer W/Ø (mm)</label><input type="number" id="box-drv-ow" min="10" max="1000" class="form-control" style="padding: 4px 6px; font-size: 0.8rem;"></div>
+                <div><label for="box-drv-oh" style="font-size: 0.72rem; color: var(--text-muted);">Outer H (mm)</label><input type="number" id="box-drv-oh" min="10" max="1000" class="form-control" style="padding: 4px 6px; font-size: 0.8rem;"></div>
+                <div><label for="box-drv-cw" style="font-size: 0.72rem; color: var(--text-muted);">Cut W/Ø (mm)</label><input type="number" id="box-drv-cw" min="5" max="1000" class="form-control" style="padding: 4px 6px; font-size: 0.8rem;"></div>
+                <div><label for="box-drv-ch" style="font-size: 0.72rem; color: var(--text-muted);">Cut H (mm)</label><input type="number" id="box-drv-ch" min="5" max="1000" class="form-control" style="padding: 4px 6px; font-size: 0.8rem;"></div>
+              </div>
+
+              <div class="grid-3" style="gap: 8px; margin-bottom: 10px;">
+                <div><label for="box-drv-x" style="font-size: 0.72rem; color: var(--text-muted);">Center X (mm)</label><input type="number" id="box-drv-x" step="1" class="form-control" style="padding: 4px 6px; font-size: 0.8rem;"></div>
+                <div><label for="box-drv-y" style="font-size: 0.72rem; color: var(--text-muted);">Center Y (mm)</label><input type="number" id="box-drv-y" step="1" class="form-control" style="padding: 4px 6px; font-size: 0.8rem;"></div>
+                <div><label for="box-drv-r" style="font-size: 0.72rem; color: var(--text-muted);">Corner R (mm)</label><input type="number" id="box-drv-r" min="0" max="100" step="1" class="form-control" style="padding: 4px 6px; font-size: 0.8rem;"></div>
+              </div>
+
+              <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                <button id="box-btn-center-x" class="btn btn-preset" style="padding: 4px 10px; font-size: 0.76rem;">⇄ Center X</button>
+                <button id="box-btn-dup-drv" class="btn btn-preset" style="padding: 4px 10px; font-size: 0.76rem;">⎘ Duplicate</button>
+                <button id="box-btn-del-drv" class="btn btn-danger" style="padding: 4px 10px; font-size: 0.76rem;">🗑 Delete</button>
+              </div>
+            </div>
+            <div id="box-driver-none" style="display: none; color: var(--text-muted); font-size: 0.82rem; padding: 14px 0; text-align: center;">
+              Click a driver on the 2D canvas to edit, or click <strong>+ Add</strong> above.
+            </div>
+          </div>
+
+          <!-- Per-Side Material, Color & Vinyl Photo Upload -->
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title" style="color: var(--accent-amber);">Surface Finish & Vinyl Photo Wrap</span>
+              <span class="card-badge badge-realtime">PER SIDE</span>
+            </div>
+
+            <div class="grid-2" style="gap: 10px; margin-bottom: 10px;">
+              <div class="form-group" style="margin-bottom: 0;">
+                <label for="box-fin-target" style="font-size: 0.75rem;">Apply To Side</label>
+                <select id="box-fin-target" class="form-control" style="padding: 5px 8px; font-size: 0.82rem;">
+                  <option value="all">All 6 Sides</option>
+                  <option value="front" selected>Front Baffle</option>
+                  <option value="back">Back Panel</option>
+                  <option value="left">Left Side</option>
+                  <option value="right">Right Side</option>
+                  <option value="top">Top</option>
+                  <option value="bottom">Bottom</option>
+                </select>
+              </div>
+              <div class="form-group" style="margin-bottom: 0;">
+                <label for="box-fin-preset" style="font-size: 0.75rem;">Material / Texture</label>
+                <select id="box-fin-preset" class="form-control" style="padding: 5px 8px; font-size: 0.82rem;">
+                  <option value="matte_black">Matte Black Vinyl</option>
+                  <option value="walnut">Dark Walnut Wood</option>
+                  <option value="oak">Natural Oak Wood</option>
+                  <option value="birch">Birch Plywood</option>
+                  <option value="mdf">Raw MDF</option>
+                  <option value="satin_white">Satin White</option>
+                  <option value="carbon">Carbon Fiber Wrap</option>
+                  <option value="brushed_metal">Brushed Aluminum</option>
+                  <option value="fabric">Acoustic Fabric</option>
+                  <option value="color">Custom Solid Color</option>
+                </select>
+              </div>
+            </div>
+
+            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap;">
+              <label style="font-size: 0.76rem; color: var(--text-muted); display: flex; align-items: center; gap: 6px;">
+                Color: <input type="color" id="box-fin-color" value="#222831" style="height: 28px; width: 44px; background: none; border: 1px solid var(--border-color); border-radius: 4px; cursor: pointer;">
+              </label>
+              <label style="font-size: 0.76rem; color: var(--text-muted); display: flex; align-items: center; gap: 6px;">
+                Photo Fit:
+                <select id="box-fin-fit" class="form-control" style="padding: 3px 6px; font-size: 0.78rem; width: 95px;">
+                  <option value="cover">Cover</option>
+                  <option value="stretch">Stretch</option>
+                  <option value="tile">Tile</option>
+                </select>
+              </label>
+            </div>
+
+            <div style="background: rgba(0,0,0,0.25); border: 1px dashed var(--border-highlight); border-radius: 6px; padding: 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+              <div style="font-size: 0.78rem; color: var(--text-muted); flex: 1; min-width: 150px;">
+                <strong style="color: var(--text-main); display: block;">Upload Custom Vinyl / Wood Photo</strong>
+                <span id="box-fin-photo-name">No photo on selected side</span>
+              </div>
+              <div style="display: flex; gap: 6px;">
+                <label class="btn btn-cyan" style="cursor: pointer; padding: 5px 10px; font-size: 0.78rem;">
+                  🖼 Upload Photo
+                  <input type="file" id="box-fin-upload" accept="image/*" style="display: none;">
+                </label>
+                <button id="box-fin-clear-photo" class="btn btn-preset" style="padding: 5px 8px; font-size: 0.78rem;">✕</button>
+              </div>
+            </div>
+            <div style="font-size: 0.73rem; color: var(--text-muted); margin-top: 8px;">
+              Tip: Select <strong>All 6 Sides</strong> to wrap the entire cabinet in one vinyl photo, or customize <strong>Front Baffle</strong> separately (drivers sit cleanly on top of your vinyl photo).
+            </div>
+          </div>
+        </div>
+
+        <!-- Panel Cut List Table -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Woodworking Panel Cut List (Butt-Joint Flush Box)</span>
+            <span class="card-badge badge-calibrated">EXACT mm</span>
+          </div>
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Panel</th>
+                <th>Qty</th>
+                <th>Width (mm)</th>
+                <th>Height / Depth (mm)</th>
+                <th>Thickness (mm)</th>
+              </tr>
+            </thead>
+            <tbody id="box-cutlist-tbody"></tbody>
+          </table>
         </div>
       </section>
 

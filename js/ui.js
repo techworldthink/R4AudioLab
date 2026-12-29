@@ -17,6 +17,10 @@ import { SpeakerTestAnalyzer } from './speaker-test.js';
 import { TSImpedanceAnalyzer } from './ts-impedance-analyzer.js';
 import { AcousticAdvancedAnalyzer } from './acoustic-advanced.js';
 import { AmplifierAdvancedAnalyzer } from './amplifier-advanced.js';
+import { CrossoverDesigner } from './crossover-designer.js';
+import { CrossoverRouter } from './crossover-router.js';
+import { BoxDesigner, BOARD_MATERIALS } from './box-designer.js';
+import { Box3DRenderer } from './box-3d-renderer.js';
 
 class R4AudioLabApp {
   constructor() {
@@ -31,6 +35,10 @@ class R4AudioLabApp {
     this.tsAnalyzer = null;
     this.acousticAdv = null;
     this.ampAdv = null;
+    this.crossoverDesigner = null;
+    this.xoverRouter = null;
+    this.boxDesigner = null;
+    this.box3D = null;
 
     this.currentView = 'dashboard';
     this.animationFrameId = null;
@@ -102,6 +110,15 @@ class R4AudioLabApp {
     }
     if (viewName === 'imd-analyzer' && this.ampAdv) {
       setTimeout(() => this.ampAdv.resizeCanvas(), 50);
+    }
+    if (viewName === 'crossover-designer' && this.crossoverDesigner) {
+      setTimeout(() => this.crossoverDesigner.resizeCanvas(), 50);
+    }
+    if (viewName === 'box-designer') {
+      if (this.boxDesigner) setTimeout(() => this.boxDesigner.resizeCanvas2D(), 50);
+      if (this.box3D) setTimeout(() => this.box3D.setActive(true), 50);
+    } else if (this.box3D) {
+      this.box3D.setActive(false);
     }
     if (viewName !== 'speaker-test' && this.speakerTest && this.speakerTest.isPlaying) {
       this.speakerTest.stopTone();
@@ -307,6 +324,25 @@ class R4AudioLabApp {
     // Advanced Amplifier Analyzer (Power Sweep, IMD, Damping Factor)
     this.ampAdv = new AmplifierAdvancedAnalyzer(this.engine);
     this.ampAdv.initCanvas('amp-power-thd-canvas');
+
+    // Passive Crossover Designer & Real-Time Audio Router
+    this.crossoverDesigner = new CrossoverDesigner();
+    this.xoverRouter = new CrossoverRouter();
+    this.crossoverDesigner.initUI('xover-response-canvas', 'xover-schematic-container');
+    this.renderCrossoverUI();
+    this.xoverRouter.syncCrossoverParams(this.crossoverDesigner.config);
+    this.populateCrossoverOutputUI();
+
+    // Speaker Box / Enclosure 2D & 3D Designer
+    this.boxDesigner = new BoxDesigner();
+    this.box3D = new Box3DRenderer(this.boxDesigner);
+    this.boxDesigner.onChange = () => {
+      this.renderBoxDesignerUI();
+      if (this.box3D) this.box3D.markDirty();
+    };
+    this.boxDesigner.initCanvas2D('box-2d-canvas');
+    this.box3D.init('box-3d-canvas');
+    this.renderBoxDesignerUI();
   }
 
   async populateDeviceList() {
@@ -1718,6 +1754,825 @@ class R4AudioLabApp {
         }
       });
     }
+
+    // --- Passive Crossover Designer & Real-Time Audio Router ---
+    this.setupCrossoverEventListeners();
+
+    // --- Speaker Box / Enclosure 2D & 3D Designer ---
+    this.setupBoxDesignerEventListeners();
+  }
+
+  setupBoxDesignerEventListeners() {
+    const bd = () => this.boxDesigner;
+
+    const bindNum = (id, fn) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener('input', () => {
+        if (!bd()) return;
+        const v = parseFloat(el.value);
+        if (Number.isFinite(v)) fn(v);
+      });
+    };
+
+    bindNum('box-width',  v => { bd().width = Math.max(60, v); bd()._emitChange(); });
+    bindNum('box-height', v => { bd().height = Math.max(60, v); bd()._emitChange(); });
+    bindNum('box-depth',  v => { bd().depth = Math.max(60, v); bd()._emitChange(); });
+
+    const matSel = document.getElementById('box-material');
+    if (matSel) {
+      matSel.addEventListener('change', () => {
+        if (!bd()) return;
+        bd().boardMaterial = matSel.value;
+        bd()._emitChange();
+      });
+    }
+
+    const lockChk = document.getElementById('box-lock-thick');
+    if (lockChk) {
+      lockChk.addEventListener('change', () => {
+        if (!bd()) return;
+        bd().lockThickness = lockChk.checked;
+        if (lockChk.checked) {
+          const val = bd().thickness.front;
+          ['front', 'back', 'left', 'right', 'top', 'bottom'].forEach(s => {
+            bd().thickness[s] = val;
+            const inp = document.getElementById(`box-t-${s}`);
+            if (inp) inp.value = val;
+          });
+        }
+        bd()._emitChange();
+      });
+    }
+
+    document.querySelectorAll('.box-thick-input').forEach(inp => {
+      inp.addEventListener('input', () => {
+        if (!bd()) return;
+        const val = Math.max(3, Math.min(80, parseFloat(inp.value) || 18));
+        const side = inp.dataset.side;
+        if (bd().lockThickness) {
+          ['front', 'back', 'left', 'right', 'top', 'bottom'].forEach(s => {
+            bd().thickness[s] = val;
+            const el = document.getElementById(`box-t-${s}`);
+            if (el && el !== inp) el.value = val;
+          });
+        } else {
+          bd().thickness[side] = val;
+        }
+        bd()._emitChange();
+      });
+    });
+
+    // Match T/S Lab Sealed or Ported Volume by solving required depth (mm)
+    const matchTsVolume = (kind) => {
+      if (!bd() || !this.tsAnalyzer) return;
+      const enc = this.tsAnalyzer.calculateEnclosures();
+      const targetL = kind === 'ported' ? enc.ported.vbLiters : enc.sealed.vbLiters;
+      const m = bd().getMetrics();
+      if (m.intW <= 10 || m.intH <= 10) return;
+      const reqIntDepthMm = (targetL * 1e6) / (m.intW * m.intH);
+      const reqExtDepth = Math.max(60, Math.round(reqIntDepthMm + bd().thickness.front + bd().thickness.back));
+      bd().depth = reqExtDepth;
+      const dEl = document.getElementById('box-depth');
+      if (dEl) dEl.value = reqExtDepth;
+      bd()._emitChange();
+    };
+    document.getElementById('box-btn-match-ts')?.addEventListener('click', () => matchTsVolume('sealed'));
+    document.getElementById('box-btn-match-ts-ported')?.addEventListener('click', () => matchTsVolume('ported'));
+    document.getElementById('box-btn-export-cutlist')?.addEventListener('click', () => bd()?.exportCutListText());
+
+    // 2D face switcher
+    const faceFront = document.getElementById('box-face-front');
+    const faceBack = document.getElementById('box-face-back');
+    const setFace = (face) => {
+      if (!bd()) return;
+      bd().activeFace = face;
+      const first = bd().getFaceItems(face)[0];
+      bd().selectedId = first ? first.id : null;
+      if (faceFront) {
+        faceFront.style.borderColor = face === 'front' ? 'var(--accent-cyan)' : 'var(--border-color)';
+        faceFront.style.color = face === 'front' ? 'var(--accent-cyan)' : 'var(--text-muted)';
+      }
+      if (faceBack) {
+        faceBack.style.borderColor = face === 'back' ? 'var(--accent-cyan)' : 'var(--border-color)';
+        faceBack.style.color = face === 'back' ? 'var(--accent-cyan)' : 'var(--text-muted)';
+      }
+      bd()._emitChange();
+    };
+    faceFront?.addEventListener('click', () => setFace('front'));
+    faceBack?.addEventListener('click', () => setFace('back'));
+
+    document.getElementById('box-opt-walls')?.addEventListener('change', e => { if (bd()) { bd().showInnerWalls = e.target.checked; bd().render2D(); } });
+    document.getElementById('box-opt-snap-center')?.addEventListener('change', e => { if (bd()) { bd().snapCenter = e.target.checked; } });
+    document.getElementById('box-opt-dims')?.addEventListener('change', e => { if (bd()) { bd().showDimensions = e.target.checked; bd().render2D(); } });
+
+    // 3D camera controls
+    document.querySelectorAll('.box-cam-btn').forEach(btn => {
+      btn.addEventListener('click', () => this.box3D?.setPresetView(btn.dataset.cam));
+    });
+    const spinBtn = document.getElementById('box-btn-spin');
+    spinBtn?.addEventListener('click', () => {
+      if (!this.box3D) return;
+      const next = !this.box3D.autoSpin;
+      this.box3D.setAutoSpin(next);
+      spinBtn.style.borderColor = next ? 'var(--accent-cyan)' : 'var(--border-color)';
+      spinBtn.style.color = next ? 'var(--accent-cyan)' : 'var(--text-muted)';
+    });
+    document.getElementById('box-btn-snap')?.addEventListener('click', () => this.box3D?.saveSnapshot());
+
+    // Driver Add & Inspector
+    document.getElementById('box-btn-add-driver')?.addEventListener('click', () => {
+      const key = document.getElementById('box-add-template')?.value || 'woofer_65';
+      bd()?.addDriverFromTemplate(key);
+    });
+    document.getElementById('box-btn-center-x')?.addEventListener('click', () => bd()?.centerSelectedHorizontal());
+    document.getElementById('box-btn-dup-drv')?.addEventListener('click', () => bd()?.duplicateSelected());
+    document.getElementById('box-btn-del-drv')?.addEventListener('click', () => bd()?.deleteSelected());
+
+    const bindDrv = (id, key, parse = v => v) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      const evt = el.tagName === 'SELECT' ? 'change' : 'input';
+      el.addEventListener(evt, () => bd()?.updateSelectedItem({ [key]: parse(el.value) }));
+    };
+    bindDrv('box-drv-name',  'name');
+    bindDrv('box-drv-shape', 'shape');
+    bindDrv('box-drv-role',  'role');
+    bindDrv('box-drv-ow',    'outerW', v => Math.max(10, parseFloat(v) || 100));
+    bindDrv('box-drv-oh',    'outerH', v => Math.max(10, parseFloat(v) || 100));
+    bindDrv('box-drv-cw',    'cutW',   v => Math.max(5, parseFloat(v) || 80));
+    bindDrv('box-drv-ch',    'cutH',   v => Math.max(5, parseFloat(v) || 80));
+    bindDrv('box-drv-x',     'x',      v => parseFloat(v) || 0);
+    bindDrv('box-drv-y',     'y',      v => parseFloat(v) || 0);
+    bindDrv('box-drv-r',     'cornerR',v => Math.max(0, parseFloat(v) || 0));
+
+    // Per-side material / color / uploaded vinyl photo
+    const finTarget = document.getElementById('box-fin-target');
+    const finPreset = document.getElementById('box-fin-preset');
+    const finColor  = document.getElementById('box-fin-color');
+    const finFit    = document.getElementById('box-fin-fit');
+    const finUpload = document.getElementById('box-fin-upload');
+    const finClear  = document.getElementById('box-fin-clear-photo');
+
+    const syncFinishControls = () => {
+      if (!bd() || !finTarget) return;
+      const refFace = finTarget.value === 'all' ? 'front' : finTarget.value;
+      const f = bd().finishes[refFace];
+      if (!f) return;
+      if (finPreset) finPreset.value = f.preset;
+      if (finColor) finColor.value = f.color;
+      if (finFit) finFit.value = f.imageFit;
+      const nameEl = document.getElementById('box-fin-photo-name');
+      if (nameEl) nameEl.textContent = f.imageName ? `🖼 ${f.imageName}` : 'No photo on selected side';
+    };
+
+    finTarget?.addEventListener('change', syncFinishControls);
+    finPreset?.addEventListener('change', () => {
+      bd()?.setFinish(finTarget?.value || 'front', { preset: finPreset.value });
+    });
+    finColor?.addEventListener('input', () => {
+      bd()?.setFinish(finTarget?.value || 'front', { preset: 'color', color: finColor.value });
+      if (finPreset) finPreset.value = 'color';
+    });
+    finFit?.addEventListener('change', () => {
+      bd()?.setFinish(finTarget?.value || 'front', { imageFit: finFit.value });
+    });
+    finUpload?.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file || !bd()) return;
+      try {
+        await bd().uploadVinylImage(finTarget?.value || 'front', file);
+        syncFinishControls();
+      } catch (err) {
+        alert(err.message);
+      }
+      finUpload.value = '';
+    });
+    finClear?.addEventListener('click', () => {
+      bd()?.clearVinylImage(finTarget?.value || 'front');
+      syncFinishControls();
+    });
+
+    syncFinishControls();
+  }
+
+  renderBoxDesignerUI() {
+    if (!this.boxDesigner) return;
+    const m = this.boxDesigner.getMetrics();
+
+    const setHtml = (id, html) => { const el = document.getElementById(id); if (el) el.innerHTML = html; };
+    setHtml('box-stat-vol', `${m.grossVolL.toFixed(2)} <span class="card-unit">L</span>`);
+    setHtml('box-stat-int', `${m.intW}×${m.intH}×${m.intD} <span class="card-unit">mm</span>`);
+    setHtml('box-stat-weight', `${m.weightKg.toFixed(2)} <span class="card-unit">kg</span>`);
+    setHtml('box-stat-area', `${m.surfaceAreaM2.toFixed(3)} <span class="card-unit">m²</span>`);
+
+    // Fit badge & messages
+    const fit = this.boxDesigner.checkFit(this.boxDesigner.activeFace);
+    const badge = document.getElementById('box-fit-badge');
+    const msgEl = document.getElementById('box-fit-messages');
+    if (badge) {
+      if (fit.issues.length === 0) {
+        badge.className = 'card-badge badge-calibrated';
+        badge.textContent = '✓ ALL FIT';
+      } else if (fit.fits) {
+        badge.className = 'card-badge badge-estimated';
+        badge.textContent = `⚠ ${fit.issues.length} WARNING`;
+      } else {
+        badge.className = 'card-badge badge-warning';
+        badge.textContent = `✕ ${fit.issues.length} ISSUE(S)`;
+      }
+    }
+    if (msgEl) {
+      if (fit.issues.length === 0) {
+        msgEl.innerHTML = `<span style="color: var(--accent-green-bright);">✓ All drivers fit cleanly inside the ${this.boxDesigner.activeFace} baffle and clear internal wood walls.</span>`;
+      } else {
+        msgEl.innerHTML = fit.issues.map(i =>
+          `<div style="color:${i.severity === 'error' ? 'var(--accent-red)' : 'var(--accent-amber)'};">• ${i.message}</div>`
+        ).join('');
+      }
+    }
+
+    // Selected driver editor fields
+    const sel = this.boxDesigner.getSelectedItem();
+    const editor = document.getElementById('box-driver-editor');
+    const none = document.getElementById('box-driver-none');
+    if (editor && none) {
+      editor.style.display = sel ? '' : 'none';
+      none.style.display = sel ? 'none' : '';
+      if (sel) {
+        const setV = (id, v) => { const el = document.getElementById(id); if (el && document.activeElement !== el) el.value = v; };
+        setV('box-drv-name', sel.name);
+        setV('box-drv-shape', sel.shape);
+        setV('box-drv-role', sel.role);
+        setV('box-drv-ow', sel.outerW);
+        setV('box-drv-oh', sel.outerH);
+        setV('box-drv-cw', sel.cutW);
+        setV('box-drv-ch', sel.cutH);
+        setV('box-drv-x', sel.x);
+        setV('box-drv-y', sel.y);
+        setV('box-drv-r', sel.cornerR || 0);
+      }
+    }
+
+    // Cut list table
+    const tbody = document.getElementById('box-cutlist-tbody');
+    if (tbody) {
+      tbody.innerHTML = m.cutList.map(p => `
+        <tr>
+          <td style="font-weight:600;">${p.panel}</td>
+          <td class="mono">${p.qty}</td>
+          <td class="mono">${p.w}</td>
+          <td class="mono">${p.h}</td>
+          <td class="mono" style="color: var(--accent-cyan);">${p.thickness} mm</td>
+        </tr>
+      `).join('');
+    }
+  }
+
+  setupCrossoverEventListeners() {
+    const syncAll = () => {
+      if (!this.crossoverDesigner) return;
+      const res = this.crossoverDesigner.recalculate();
+      this.renderCrossoverUI(res);
+      if (this.xoverRouter) {
+        this.xoverRouter.syncCrossoverParams(this.crossoverDesigner.config);
+        this.syncRouterPolarityFromDesigner(res);
+      }
+    };
+
+    const bindVal = (id, key, parse = v => v) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      const evt = el.tagName === 'SELECT' || el.type === 'checkbox' ? 'change' : 'input';
+      el.addEventListener(evt, () => {
+        if (!this.crossoverDesigner) return;
+        const val = el.type === 'checkbox' ? el.checked : parse(el.value);
+        if (key === 'order' || key === 'alignment' || key === 'topology') {
+          this.crossoverDesigner.config.userInvertTweeter = null;
+        }
+        this.crossoverDesigner.updateConfig({ [key]: val });
+        syncAll();
+      });
+    };
+
+    bindVal('xover-topology', 'topology');
+    bindVal('xover-order', 'order', v => parseInt(v, 10));
+    bindVal('xover-alignment', 'alignment');
+    bindVal('xover-wf-size', 'wooferSize', parseFloat);
+    bindVal('xover-wf-ohm', 'wooferOhm', v => Math.max(1, parseFloat(v) || 8));
+    bindVal('xover-wf-sens', 'wooferSens', v => parseFloat(v) || 88);
+    bindVal('xover-wf-re', 'wooferRe', v => Math.max(0.5, parseFloat(v) || 5.6));
+    bindVal('xover-wf-le', 'wooferLe', v => Math.max(0, parseFloat(v) || 0));
+    bindVal('xover-power', 'powerWatts', v => Math.max(5, parseFloat(v) || 50));
+    bindVal('xover-mid-size', 'midSize', parseFloat);
+    bindVal('xover-mid-ohm', 'midOhm', v => Math.max(1, parseFloat(v) || 8));
+    bindVal('xover-mid-sens', 'midSens', v => parseFloat(v) || 89);
+    bindVal('xover-tw-type', 'tweeterType');
+    bindVal('xover-tw-ohm', 'tweeterOhm', v => Math.max(1, parseFloat(v) || 8));
+    bindVal('xover-tw-sens', 'tweeterSens', v => parseFloat(v) || 91);
+    bindVal('xover-tw-fs', 'tweeterFs', v => Math.max(100, parseFloat(v) || 950));
+    bindVal('xover-fc-slider', 'fc', v => parseInt(v, 10));
+    bindVal('xover-flow-slider', 'fLow', v => parseInt(v, 10));
+    bindVal('xover-fhigh-slider', 'fHigh', v => parseInt(v, 10));
+    bindVal('xover-opt-zobel', 'enableZobel');
+    bindVal('xover-opt-lpad', 'enableLpad');
+    bindVal('xover-opt-flip-sim', 'simulatePolarityFlip');
+
+    // Quick fc chips
+    document.querySelectorAll('.xover-quick-fc').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const fc = parseInt(btn.dataset.fc, 10);
+        const slider = document.getElementById('xover-fc-slider');
+        if (slider) slider.value = fc;
+        if (this.crossoverDesigner) {
+          this.crossoverDesigner.updateConfig({ fc });
+          syncAll();
+        }
+      });
+    });
+
+    // Auto-Suggest Cutoff button
+    const btnSuggest = document.getElementById('xover-btn-suggest');
+    if (btnSuggest) {
+      btnSuggest.addEventListener('click', () => {
+        if (!this.crossoverDesigner) return;
+        const res = this.crossoverDesigner.applySuggestedFrequency();
+        const c = this.crossoverDesigner.config;
+        const fcEl = document.getElementById('xover-fc-slider');
+        const flEl = document.getElementById('xover-flow-slider');
+        const fhEl = document.getElementById('xover-fhigh-slider');
+        if (fcEl) fcEl.value = c.fc;
+        if (flEl) flEl.value = c.fLow;
+        if (fhEl) fhEl.value = c.fHigh;
+        this.renderCrossoverUI(res);
+        if (this.xoverRouter) this.xoverRouter.syncCrossoverParams(c);
+      });
+    }
+
+    // Import Woofer specs from T/S & Impedance Lab
+    const btnImportTs = document.getElementById('xover-btn-import-ts');
+    if (btnImportTs) {
+      btnImportTs.addEventListener('click', () => {
+        if (!this.crossoverDesigner || !this.tsAnalyzer) return;
+        const p = this.tsAnalyzer.params;
+        const preset = this.tsAnalyzer.presets[this.tsAnalyzer.selectedPreset];
+        if (this.tsAnalyzer.selectedPreset === 'tweeter_1') {
+          this.crossoverDesigner.updateConfig({ tweeterFs: Math.round(p.fs), tweeterSens: p.sens || 91 });
+          const fsEl = document.getElementById('xover-tw-fs');
+          const sEl = document.getElementById('xover-tw-sens');
+          if (fsEl) fsEl.value = Math.round(p.fs);
+          if (sEl) sEl.value = p.sens || 91;
+        } else {
+          const updates = { wooferRe: p.re, wooferSens: p.sens || 88 };
+          if (preset && preset.le) updates.wooferLe = preset.le;
+          if (this.tsAnalyzer.selectedPreset === 'sub_8') updates.wooferSize = 8;
+          if (this.tsAnalyzer.selectedPreset === 'woofer_6_5') updates.wooferSize = 6.5;
+          if (this.tsAnalyzer.selectedPreset === 'pro_10') updates.wooferSize = 10;
+          this.crossoverDesigner.updateConfig(updates);
+          const reEl = document.getElementById('xover-wf-re');
+          const leEl = document.getElementById('xover-wf-le');
+          const sensEl = document.getElementById('xover-wf-sens');
+          const sizeEl = document.getElementById('xover-wf-size');
+          if (reEl) reEl.value = updates.wooferRe;
+          if (leEl && updates.wooferLe !== undefined) leEl.value = updates.wooferLe;
+          if (sensEl) sensEl.value = updates.wooferSens;
+          if (sizeEl && updates.wooferSize) sizeEl.value = updates.wooferSize;
+        }
+        syncAll();
+        btnImportTs.textContent = `✓ Imported (${preset?.name || 'T/S'})`;
+        setTimeout(() => { btnImportTs.textContent = '⇄ Import from T/S Lab'; }, 1800);
+      });
+    }
+
+    // Export BOM text
+    const btnBom = document.getElementById('xover-btn-export-bom');
+    if (btnBom) {
+      btnBom.addEventListener('click', () => {
+        if (this.crossoverDesigner) this.crossoverDesigner.exportBomText();
+      });
+    }
+
+    // ─── Real-Time Active Crossover Simulator Controls ────────────────────────
+    const fileInput = document.getElementById('xsim-file-input');
+    const trackName = document.getElementById('xsim-track-name');
+    const btnPlay = document.getElementById('xsim-btn-play');
+    const btnPink = document.getElementById('xsim-src-pink');
+    const btnWhite = document.getElementById('xsim-src-white');
+    const loopChk = document.getElementById('xsim-loop');
+    const limChk = document.getElementById('xsim-limiter');
+    const masterVol = document.getElementById('xsim-master-vol');
+    const masterVolLabel = document.getElementById('xsim-master-vol-label');
+    const seekSlider = document.getElementById('xsim-seek');
+
+    const updatePlayBtn = () => {
+      if (!btnPlay || !this.xoverRouter) return;
+      if (this.xoverRouter.isPlaying) {
+        btnPlay.textContent = '⏹ Stop Simulator';
+        btnPlay.style.backgroundColor = 'var(--accent-red)';
+      } else {
+        btnPlay.textContent = '▶ Play Simulator';
+        btnPlay.style.backgroundColor = 'var(--accent-purple)';
+      }
+    };
+
+    const setSrcBtnHighlight = (active) => {
+      [btnPink, btnWhite].forEach(b => {
+        if (!b) return;
+        b.style.borderColor = b === active ? 'var(--accent-cyan)' : 'var(--border-color)';
+        b.style.color = b === active ? 'var(--accent-cyan)' : 'var(--text-muted)';
+      });
+    };
+
+    if (fileInput) {
+      fileInput.addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file || !this.xoverRouter) return;
+        const wasPlaying = this.xoverRouter.isPlaying;
+        this.xoverRouter.stop();
+        const el = this.xoverRouter.loadFile(file);
+        if (trackName) trackName.textContent = `🎵 ${file.name}`;
+        setSrcBtnHighlight(null);
+        this.xoverRouter.onTrackEnded = () => {
+          updatePlayBtn();
+        };
+        if (el) {
+          el.onended = () => {
+            if (!this.xoverRouter.isLooping) {
+              this.xoverRouter.isPlaying = false;
+              updatePlayBtn();
+            }
+          };
+        }
+        if (wasPlaying) {
+          this.xoverRouter.play().then(updatePlayBtn).catch(err => alert(err.message));
+        } else {
+          updatePlayBtn();
+        }
+      });
+    }
+
+    if (btnPink) {
+      btnPink.addEventListener('click', () => {
+        if (!this.xoverRouter) return;
+        this.xoverRouter.setSourceType('pink');
+        if (trackName) trackName.textContent = '🔊 Built-in Pink Noise (Equal Energy / Octave)';
+        setSrcBtnHighlight(btnPink);
+      });
+    }
+
+    if (btnWhite) {
+      btnWhite.addEventListener('click', () => {
+        if (!this.xoverRouter) return;
+        this.xoverRouter.setSourceType('white');
+        if (trackName) trackName.textContent = '🔊 Built-in White Noise (Flat Spectrum)';
+        setSrcBtnHighlight(btnWhite);
+      });
+    }
+
+    if (btnPlay) {
+      btnPlay.addEventListener('click', async () => {
+        if (!this.xoverRouter) return;
+        if (this.xoverRouter.isPlaying) {
+          this.xoverRouter.stop();
+          updatePlayBtn();
+        } else {
+          try {
+            btnPlay.disabled = true;
+            btnPlay.textContent = 'Loading…';
+            // Ensure current designer config is synced before starting
+            if (this.crossoverDesigner) {
+              this.xoverRouter.syncCrossoverParams(this.crossoverDesigner.config);
+            }
+            await this.xoverRouter.play();
+            updatePlayBtn();
+            this.populateCrossoverOutputUI();
+          } catch (err) {
+            updatePlayBtn();
+            alert(err.message);
+          } finally {
+            btnPlay.disabled = false;
+          }
+        }
+      });
+    }
+
+    if (loopChk) loopChk.addEventListener('change', () => this.xoverRouter?.setLooping(loopChk.checked));
+    if (limChk) limChk.addEventListener('change', () => this.xoverRouter?.setLimiterEnabled(limChk.checked));
+    if (masterVol) {
+      masterVol.addEventListener('input', () => {
+        const pct = parseInt(masterVol.value, 10);
+        if (masterVolLabel) masterVolLabel.textContent = `${pct}%`;
+        this.xoverRouter?.setMasterGain(pct / 100);
+      });
+    }
+    if (seekSlider) {
+      seekSlider.addEventListener('input', () => {
+        const dur = this.xoverRouter?.getDuration() || 0;
+        if (dur > 0) {
+          this.xoverRouter.seek((parseFloat(seekSlider.value) / 100) * dur);
+        }
+      });
+    }
+
+    // Routing mode toggles (Channel Matrix vs Separate Output Sockets)
+    const btnModeCh = document.getElementById('xsim-mode-channel');
+    const btnModeDev = document.getElementById('xsim-mode-device');
+    const btnRefreshOut = document.getElementById('xsim-btn-refresh-outputs');
+    const hintEl = document.getElementById('xsim-routing-hint');
+
+    const applyRoutingModeUI = (mode) => {
+      const isDev = mode === 'device';
+      if (btnModeCh) {
+        btnModeCh.style.borderColor = !isDev ? 'var(--accent-cyan)' : 'var(--border-color)';
+        btnModeCh.style.color = !isDev ? 'var(--accent-cyan)' : 'var(--text-muted)';
+      }
+      if (btnModeDev) {
+        btnModeDev.style.borderColor = isDev ? 'var(--accent-cyan)' : 'var(--border-color)';
+        btnModeDev.style.color = isDev ? 'var(--accent-cyan)' : 'var(--text-muted)';
+      }
+      document.querySelectorAll('.xsim-ch-select').forEach(el => { el.style.display = isDev ? 'none' : ''; });
+      document.querySelectorAll('.xsim-dev-select').forEach(el => { el.style.display = isDev ? '' : 'none'; });
+      if (hintEl) {
+        if (isDev) {
+          hintEl.textContent = this.xoverRouter?.sinkIdSupported
+            ? 'Select a different physical audio output device (DAC / Speakers / Headphones) for each driver band.'
+            : '⚠ Separate output sockets (setSinkId) require Chrome/Edge on HTTPS or localhost. Use Channel Matrix (L/R) instead.';
+        } else {
+          hintEl.textContent = 'Tip: Route Tweeter → L and Woofer → R to audition each driver independently on stereo outputs.';
+        }
+      }
+    };
+
+    if (btnModeCh) {
+      btnModeCh.addEventListener('click', async () => {
+        if (!this.xoverRouter) return;
+        await this.xoverRouter.setRoutingMode('channel');
+        applyRoutingModeUI('channel');
+        this.populateCrossoverOutputUI();
+      });
+    }
+    if (btnModeDev) {
+      btnModeDev.addEventListener('click', async () => {
+        if (!this.xoverRouter) return;
+        await this.xoverRouter.setRoutingMode('device');
+        applyRoutingModeUI('device');
+        await this.populateCrossoverOutputUI();
+      });
+    }
+    if (btnRefreshOut) {
+      btnRefreshOut.addEventListener('click', async () => {
+        await this.populateCrossoverOutputUI();
+      });
+    }
+
+    // Per-band routing controls
+    ['woofer', 'mid', 'tweeter'].forEach(band => {
+      const routeSel = document.getElementById(`xsim-route-${band}`);
+      const devSel = document.getElementById(`xsim-dev-${band}`);
+      const soloBtn = document.getElementById(`xsim-solo-${band}`);
+      const muteBtn = document.getElementById(`xsim-mute-${band}`);
+      const invBtn = document.getElementById(`xsim-inv-${band}`);
+      const trimSl = document.getElementById(`xsim-trim-${band}`);
+      const trimVal = document.getElementById(`xsim-trim-val-${band}`);
+
+      if (routeSel) {
+        routeSel.addEventListener('change', () => this.xoverRouter?.setBandRoute(band, routeSel.value));
+      }
+      if (devSel) {
+        devSel.addEventListener('change', () => this.xoverRouter?.setBandDevice(band, devSel.value));
+      }
+      if (soloBtn) {
+        soloBtn.addEventListener('click', () => {
+          if (!this.xoverRouter) return;
+          const next = !this.xoverRouter.bands[band].solo;
+          this.xoverRouter.setBandSolo(band, next);
+          soloBtn.style.borderColor = next ? 'var(--accent-cyan)' : 'var(--border-color)';
+          soloBtn.style.color = next ? 'var(--accent-cyan)' : 'var(--text-muted)';
+          soloBtn.style.backgroundColor = next ? 'rgba(0,240,255,0.16)' : '';
+        });
+      }
+      if (muteBtn) {
+        muteBtn.addEventListener('click', () => {
+          if (!this.xoverRouter) return;
+          const next = !this.xoverRouter.bands[band].mute;
+          this.xoverRouter.setBandMute(band, next);
+          muteBtn.style.borderColor = next ? 'var(--accent-red)' : 'var(--border-color)';
+          muteBtn.style.color = next ? 'var(--accent-red)' : 'var(--text-muted)';
+          muteBtn.style.backgroundColor = next ? 'rgba(248,81,73,0.16)' : '';
+        });
+      }
+      if (invBtn) {
+        invBtn.addEventListener('click', () => {
+          if (!this.xoverRouter) return;
+          const next = !this.xoverRouter.bands[band].invert;
+          this.xoverRouter.setBandInvert(band, next);
+          this._stylePolarityBtn(invBtn, next);
+        });
+      }
+      if (trimSl) {
+        trimSl.addEventListener('input', () => {
+          const db = parseFloat(trimSl.value);
+          if (trimVal) trimVal.textContent = `${db > 0 ? '+' : ''}${db.toFixed(1)} dB`;
+          this.xoverRouter?.setBandTrim(band, db);
+        });
+      }
+    });
+  }
+
+  _stylePolarityBtn(btn, inverted) {
+    if (!btn) return;
+    btn.textContent = inverted ? '− Inverted' : '+ Normal';
+    btn.style.borderColor = inverted ? 'var(--accent-red)' : 'var(--border-color)';
+    btn.style.color = inverted ? 'var(--accent-red)' : 'var(--text-muted)';
+  }
+
+  syncRouterPolarityFromDesigner(res) {
+    if (!this.xoverRouter || !res) return;
+    const is3 = res.config.topology === '3way';
+    this.xoverRouter.setBandInvert('woofer', false);
+    this.xoverRouter.setBandInvert('mid', is3 ? res.invertMid : false);
+    this.xoverRouter.setBandInvert('tweeter', is3 ? false : res.invertTweeter);
+    this._stylePolarityBtn(document.getElementById('xsim-inv-woofer'), false);
+    this._stylePolarityBtn(document.getElementById('xsim-inv-mid'), is3 ? res.invertMid : false);
+    this._stylePolarityBtn(document.getElementById('xsim-inv-tweeter'), is3 ? false : res.invertTweeter);
+  }
+
+  async populateCrossoverOutputUI() {
+    if (!this.xoverRouter) return;
+    const devices = await this.xoverRouter.refreshOutputDevices();
+    const maxCh = this.xoverRouter.maxChannels || 2;
+    const badge = document.getElementById('xsim-hw-badge');
+    if (badge) {
+      badge.textContent = maxCh > 2
+        ? `MULTI-CH (${maxCh}ch) • ${devices.length} OUT`
+        : `STEREO (L / R) • ${devices.length} OUT`;
+    }
+
+    // Update channel dropdowns with extra discrete channels if hardware supports >2ch
+    ['woofer', 'mid', 'tweeter'].forEach(band => {
+      const sel = document.getElementById(`xsim-route-${band}`);
+      if (!sel) return;
+      const prev = sel.value || this.xoverRouter.bands[band].route;
+      let html = `
+        <option value="L">Left (Ch 1)</option>
+        <option value="R">Right (Ch 2)</option>
+        <option value="LR">Both (L + R)</option>
+      `;
+      if (maxCh > 2) {
+        for (let ch = 3; ch <= maxCh; ch++) {
+          html += `<option value="ch${ch}">Channel ${ch}</option>`;
+        }
+      }
+      html += `<option value="mute">Muted</option>`;
+      sel.innerHTML = html;
+      sel.value = prev;
+      if (!sel.value) sel.value = this.xoverRouter.bands[band].route;
+    });
+
+    // Populate physical output socket selectors
+    ['woofer', 'mid', 'tweeter'].forEach(band => {
+      const devSel = document.getElementById(`xsim-dev-${band}`);
+      if (!devSel) return;
+      const prev = this.xoverRouter.bands[band].deviceId || devSel.value;
+      let html = '<option value="">Default System Output</option>';
+      devices.forEach((d, idx) => {
+        const label = d.label || `Audio Output ${idx + 1} (${d.deviceId.slice(0, 6)}…)`;
+        html += `<option value="${d.deviceId}">${label}</option>`;
+      });
+      devSel.innerHTML = html;
+      devSel.value = prev;
+    });
+  }
+
+  renderCrossoverUI(res = null) {
+    if (!this.crossoverDesigner) return;
+    const data = res || this.crossoverDesigner.lastResult || this.crossoverDesigner.recalculate();
+    const { config: c, advisor, proto, parts, zobel, tweeterLpad, midLpad, invertTweeter, invertMid } = data;
+    const is3 = c.topology === '3way';
+
+    // Toggle 3-way UI visibility
+    const midCard = document.getElementById('xover-mid-card');
+    const drvGrid = document.getElementById('xover-drivers-grid');
+    const fcSingle = document.getElementById('xover-fc-single-wrap');
+    const fc3Way = document.getElementById('xover-fc-3way-wrap');
+    const simMidStrip = document.getElementById('xsim-strip-mid');
+    const wfTitle = document.getElementById('xover-wf-title');
+    const twTitle = document.getElementById('xover-tw-title');
+
+    if (midCard) midCard.style.display = is3 ? '' : 'none';
+    if (drvGrid) drvGrid.className = is3 ? 'grid-3' : 'grid-2';
+    if (fcSingle) fcSingle.style.display = is3 ? 'none' : '';
+    if (fc3Way) fc3Way.style.display = is3 ? '' : 'none';
+    if (simMidStrip) simMidStrip.style.display = is3 ? 'flex' : 'none';
+    if (wfTitle) wfTitle.textContent = c.topology === 'subsat' ? 'SUBWOOFER (LOW-PASS)' : 'WOOFER (LOW-PASS)';
+    if (twTitle) twTitle.textContent = c.topology === 'subsat' ? 'MAIN SPEAKER (HIGH-PASS)' : 'TWEETER (HIGH-PASS)';
+
+    // Frequency readouts & simulator strip labels
+    const setText = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
+    setText('xover-fc-display', `${c.fc} Hz`);
+    setText('xover-flow-display', `${c.fLow} Hz`);
+    setText('xover-fhigh-display', `${c.fHigh} Hz`);
+    setText('xover-fs-floor-inline', `${advisor.twMinHz} Hz`);
+    setText('xover-sum-note', proto.sumNote);
+
+    setText('xsim-label-woofer', is3 ? `WOOFER (LPF ≤${c.fLow}Hz)` : (c.topology === 'subsat' ? `SUB (LPF ≤${c.fc}Hz)` : `WOOFER (LPF ≤${c.fc}Hz)`));
+    setText('xsim-label-mid', `MID (BPF ${c.fLow}–${c.fHigh}Hz)`);
+    setText('xsim-label-tweeter', is3 ? `TWEETER (HPF ≥${c.fHigh}Hz)` : (c.topology === 'subsat' ? `MAIN (HPF ≥${c.fc}Hz)` : `TWEETER (HPF ≥${c.fc}Hz)`));
+
+    // Polarity badge
+    const polBadge = document.getElementById('xover-polarity-badge');
+    if (polBadge) {
+      const inv = is3 ? invertMid : invertTweeter;
+      if (inv) {
+        polBadge.className = 'card-badge badge-warning';
+        polBadge.textContent = is3 ? 'INVERT MID (−/+)' : 'INVERT TWEETER (−/+)';
+      } else {
+        polBadge.className = 'card-badge badge-calibrated';
+        polBadge.textContent = 'NORMAL POLARITY (+/−)';
+      }
+    }
+
+    // Advisor stats & messages
+    const advStats = document.getElementById('xover-advisor-stats');
+    if (advStats) {
+      advStats.textContent = c.topology === 'subsat'
+        ? `Recommended Sub/Main Zone: 60–120 Hz • Ideal: ${advisor.recommendedFc} Hz`
+        : is3
+          ? `Woofer Beam: ~${advisor.wfBeamHz} Hz • Tweeter Floor: ${advisor.twMinHz} Hz • Suggested: ${advisor.recFLow} / ${advisor.recFHigh} Hz`
+          : `Tweeter Floor: ${advisor.twMinHz} Hz • Woofer Beam: ~${advisor.wfBeamHz} Hz • Safe Zone: ${advisor.safeMin}–${Math.max(advisor.safeMin, advisor.safeMax)} Hz`;
+    }
+
+    const advMsg = document.getElementById('xover-advisor-messages');
+    if (advMsg) {
+      let html = '';
+      if (advisor.warnings.length === 0) {
+        html += `<div style="color: var(--accent-green-bright); margin-bottom: 4px;">✓ Cutoff frequency is inside a safe, balanced range.</div>`;
+      } else {
+        advisor.warnings.forEach(w => {
+          const isCrit = w.startsWith('CRITICAL');
+          html += `<div style="color: ${isCrit ? 'var(--accent-red)' : 'var(--accent-amber)'}; margin-bottom: 4px;">⚠ ${w}</div>`;
+        });
+      }
+      advisor.tips.forEach(t => {
+        html += `<div style="color: var(--text-muted);">• ${t}</div>`;
+      });
+      advMsg.innerHTML = html;
+    }
+
+    const ratings = document.getElementById('xover-part-ratings');
+    if (ratings) {
+      ratings.textContent = `For ${c.powerWatts}W RMS → Caps: ${advisor.capVoltage} • Coils: ${advisor.coilSpec}`;
+    }
+
+    // Render BOM table
+    const tbody = document.getElementById('xover-bom-tbody');
+    if (tbody) {
+      const rows = [...parts];
+      if (zobel) rows.push({ ...zobel.rz, band: 'ZOBEL' }, { ...zobel.cz, band: 'ZOBEL' });
+      if (midLpad) rows.push({ ...midLpad.r1, band: `MID −${midLpad.attenDb}dB` }, { ...midLpad.r2, band: `MID −${midLpad.attenDb}dB` });
+      if (tweeterLpad) rows.push({ ...tweeterLpad.r1, band: `TW −${tweeterLpad.attenDb}dB` }, { ...tweeterLpad.r2, band: `TW −${tweeterLpad.attenDb}dB` });
+
+      tbody.innerHTML = rows.map(p => {
+        const errColor = Math.abs(p.errPct) > 8 ? 'var(--accent-amber)' : 'var(--accent-green-bright)';
+        const roleTxt = p.role === 'series' ? `${p.band} Series` : (p.role === 'shunt' ? `${p.band} Shunt` : p.band);
+        return `
+          <tr>
+            <td class="mono" style="font-weight:700; color:${p.kind === 'C' ? 'var(--accent-cyan)' : (p.kind === 'L' ? 'var(--accent-amber)' : 'var(--accent-green-bright)')};">${p.label}</td>
+            <td style="font-size:0.78rem;">${roleTxt}</td>
+            <td class="mono">${p.exact.toFixed(2)} ${p.unit}</td>
+            <td class="mono" style="font-weight:700;">${p.std} ${p.unit}</td>
+            <td class="mono" style="color:${errColor}; font-size:0.78rem;">${p.errPct >= 0 ? '+' : ''}${p.errPct.toFixed(1)}%</td>
+          </tr>
+        `;
+      }).join('');
+    }
+  }
+
+  updateCrossoverMeters() {
+    if (!this.xoverRouter) return;
+    const levels = this.xoverRouter.sampleLevels();
+    ['woofer', 'mid', 'tweeter'].forEach(band => {
+      const db = levels[band];
+      const pct = Math.max(0, Math.min(100, ((db + 60) / 60) * 100));
+      const fill = document.getElementById(`xsim-meter-${band}`);
+      const txt = document.getElementById(`xsim-db-${band}`);
+      if (fill) fill.style.width = `${pct}%`;
+      if (txt) txt.textContent = db > -90 ? `${db.toFixed(0)}dB` : '-∞';
+    });
+
+    const dur = this.xoverRouter.getDuration();
+    if (this.xoverRouter.sourceType === 'file' && dur > 0) {
+      const cur = this.xoverRouter.getCurrentTime();
+      const seek = document.getElementById('xsim-seek');
+      const timeEl = document.getElementById('xsim-time');
+      if (seek && !seek.matches(':active')) {
+        seek.value = ((cur / dur) * 100).toFixed(1);
+      }
+      if (timeEl) {
+        const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+        timeEl.textContent = `${fmt(cur)} / ${fmt(dur)}`;
+      }
+    }
   }
 
   updateCalibrationUI() {
@@ -1830,6 +2685,9 @@ class R4AudioLabApp {
       // 1. Render Active Visualizer
       if (this.currentView === 'speaker-test') {
         if (this.speakerTest) this.speakerTest.render();
+      }
+      if (this.currentView === 'crossover-designer' && this.xoverRouter) {
+        this.updateCrossoverMeters();
       }
       if (this.currentView === 'oscilloscope' || this.currentView === 'dashboard') {
         if (this.scope) this.scope.render();
