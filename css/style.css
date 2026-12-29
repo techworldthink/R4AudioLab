@@ -501,3 +501,146 @@ canvas {
   background-color: rgba(0, 240, 255, 0.12) !important;
   font-weight: 600;
 }
+
+/* ─── Light / White Laboratory Theme ──────────────────────────────────────── */
+:root[data-theme="light"] {
+  --bg-dark: #f4f6f9;
+  --bg-card: #ffffff;
+  --bg-card-hover: #f0f3f7;
+  --bg-sidebar: #e9edf3;
+  --border-color: #d0d7de;
+  --border-highlight: #aeb8c4;
+
+  --text-main: #1f2328;
+  --text-muted: #57606a;
+  --text-dim: #8c959f;
+
+  --accent-cyan: #0077a8;
+  --accent-blue: #0969da;
+  --accent-green: #1a7f37;
+  --accent-green-bright: #1a7f37;
+  --accent-amber: #9a6700;
+  --accent-red: #cf222e;
+  --accent-purple: #6f42c1;
+}
+
+:root[data-theme="light"] body {
+  background-color: var(--bg-dark);
+  color: var(--text-main);
+}
+
+:root[data-theme="light"] .card {
+  box-shadow: 0 1px 3px rgba(31, 35, 40, 0.06);
+}
+
+:root[data-theme="light"] .brand-text h1 {
+  color: #1f2328;
+}
+
+:root[data-theme="light"] .nav-item:hover {
+  background-color: rgba(31, 35, 40, 0.06);
+}
+
+:root[data-theme="light"] .nav-item.active {
+  background-color: rgba(0, 119, 168, 0.10);
+}
+
+:root[data-theme="light"] .btn {
+  background-color: #f6f8fa;
+  color: var(--text-main);
+  border-color: var(--border-color);
+}
+
+:root[data-theme="light"] .btn:hover {
+  background-color: #e9edf3;
+  border-color: var(--border-highlight);
+}
+
+:root[data-theme="light"] .btn-primary {
+  background-color: #1a7f37;
+  color: #ffffff;
+  border-color: #1a7f37;
+}
+
+:root[data-theme="light"] .btn-primary:hover {
+  background-color: #166534;
+}
+
+:root[data-theme="light"] .btn-danger {
+  background-color: #cf222e;
+  color: #ffffff;
+  border-color: #cf222e;
+}
+
+:root[data-theme="light"] .btn-danger:hover {
+  background-color: #a40e26;
+}
+
+:root[data-theme="light"] .btn-cyan {
+  background-color: rgba(0, 119, 168, 0.12);
+  color: var(--accent-cyan);
+  border-color: var(--accent-cyan);
+}
+
+:root[data-theme="light"] .btn-cyan:hover {
+  background-color: rgba(0, 119, 168, 0.22);
+}
+
+:root[data-theme="light"] .btn-preset {
+  background-color: #f6f8fa;
+  color: var(--text-muted);
+  border-color: var(--border-color);
+}
+
+:root[data-theme="light"] .btn-preset:hover {
+  color: var(--text-main);
+  background-color: #eef2f6;
+}
+
+:root[data-theme="light"] .form-control,
+:root[data-theme="light"] select,
+:root[data-theme="light"] input[type="text"],
+:root[data-theme="light"] input[type="number"] {
+  background-color: #ffffff;
+  color: var(--text-main);
+  border-color: var(--border-color);
+}
+
+:root[data-theme="light"] .table th {
+  background-color: #f0f3f7;
+}
+
+:root[data-theme="light"] .meter-bar {
+  background-color: #dce2e9;
+}
+
+:root[data-theme="light"] .safety-diagram {
+  background-color: #eef2f6;
+  color: #9a6700;
+}
+
+:root[data-theme="light"] .active-mode {
+  background-color: rgba(0, 119, 168, 0.12) !important;
+}
+
+/* Soften dark translucent inline callout boxes in Light theme */
+:root[data-theme="light"] [style*="rgba(0,0,0,0.2"],
+:root[data-theme="light"] [style*="rgba(0, 0, 0, 0.2"],
+:root[data-theme="light"] [style*="rgba(0,0,0,0.3"],
+:root[data-theme="light"] [style*="rgba(255,255,255,0.02)"] {
+  background-color: #f3f6fa !important;
+}
+
+/* Keep oscilloscope/FFT/3D instrument displays crisp dark in Light theme */
+:root[data-theme="light"] .canvas-container {
+  background-color: #05080c;
+  border-color: #adb8c4;
+}
+
+:root[data-theme="light"] #view-about [style*="rgba(0,0,0,0.3"] {
+  color: #1a7f37 !important;
+}
+
+:root[data-theme="light"] #view-how-to-use h3 {
+  color: #1f2328 !important;
+}

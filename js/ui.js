@@ -61,6 +61,7 @@ class R4AudioLabApp {
   }
 
   async init() {
+    this.setupThemeToggle();
     this.setupNavigation();
     this.setupUIEventListeners();
     this.initVisualizers();
@@ -72,6 +73,32 @@ class R4AudioLabApp {
 
     // Start render loop for visualizers & real-time dashboard cards
     this.startRenderLoop();
+  }
+
+  setupThemeToggle() {
+    const STORAGE_KEY = 'r4_audiolab_theme';
+    const btn = document.getElementById('btn-theme-toggle');
+
+    const applyTheme = (theme) => {
+      const next = theme === 'light' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+      try { localStorage.setItem(STORAGE_KEY, next); } catch (e) {}
+      if (btn) {
+        btn.textContent = next === 'light' ? '🌙 Dark' : '☀️ Light';
+        btn.title = next === 'light' ? 'Switch to Dark theme' : 'Switch to Light (White) theme';
+      }
+    };
+
+    let saved = 'dark';
+    try { saved = localStorage.getItem(STORAGE_KEY) || 'dark'; } catch (e) {}
+    applyTheme(saved);
+
+    if (btn) {
+      btn.addEventListener('click', () => {
+        const cur = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+        applyTheme(cur === 'light' ? 'dark' : 'light');
+      });
+    }
   }
 
   _getViewFromHash() {
