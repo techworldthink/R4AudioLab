@@ -1366,6 +1366,7 @@
                 <button type="button" id="xover-lvl-basic" class="btn btn-preset" style="border: none; border-radius: 0; padding: 5px 11px; font-size: 0.78rem; font-weight: 600; background: rgba(0,240,255,0.16); color: var(--accent-cyan);">Basic</button>
                 <button type="button" id="xover-lvl-moderate" class="btn btn-preset" style="border: none; border-left: 1px solid var(--border-color); border-radius: 0; padding: 5px 11px; font-size: 0.78rem;">Moderate</button>
                 <button type="button" id="xover-lvl-advanced" class="btn btn-preset" style="border: none; border-left: 1px solid var(--border-color); border-radius: 0; padding: 5px 11px; font-size: 0.78rem;">Advanced</button>
+                <button type="button" id="xover-lvl-custom" class="btn btn-preset" style="border: none; border-left: 1px solid var(--border-color); border-radius: 0; padding: 5px 11px; font-size: 0.78rem;" title="Test your own real C / L / R parts and simulate the exact audio output">Custom</button>
               </div>
               <button id="xover-btn-suggest" class="btn btn-cyan xover-mod-only" style="padding: 6px 12px; font-size: 0.82rem;">✨ Auto-Suggest Cutoff</button>
               <button id="xover-btn-import-ts" class="btn btn-preset xover-adv-only" style="padding: 6px 12px; font-size: 0.82rem;" title="Pull Fs, Re, Le, and sensitivity from T/S Lab">⇄ Import from T/S Lab</button>
@@ -1376,7 +1377,75 @@
           <!-- Dynamic Plain-English Description (auto-updates live) -->
           <div id="xover-dynamic-summary" style="background: rgba(0,240,255,0.06); border: 1px solid rgba(0,240,255,0.22); border-radius: 6px; padding: 10px 12px; margin-bottom: 14px; font-size: 0.82rem; color: var(--text-main); line-height: 1.55;"></div>
 
-          <div class="grid-3" style="gap: 14px; margin-bottom: 14px;">
+          <!-- CUSTOM PARTS WORKBENCH (visible only in Custom mode) -->
+          <div id="xover-custom-panel" style="display: none; margin-bottom: 14px; background: rgba(163, 113, 247, 0.06); border: 1px solid rgba(163, 113, 247, 0.35); border-radius: 6px; padding: 12px;">
+            <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 10px;">
+              <div>
+                <span style="font-size: 0.85rem; font-weight: 700; color: var(--accent-purple);">CUSTOM BENCH PARTS SIMULATOR</span>
+                <span style="font-size: 0.75rem; color: var(--text-muted); margin-left: 8px;">Turn individual parts ON/OFF to hear what your exact capacitors &amp; coils do in real time</span>
+              </div>
+              <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                <button type="button" id="xcust-preset-caponly" class="btn btn-preset" style="padding: 3px 9px; font-size: 0.74rem;">Cap-Only Tw (4.7µF)</button>
+                <button type="button" id="xcust-preset-1st" class="btn btn-preset" style="padding: 3px 9px; font-size: 0.74rem;">1st-Order Classic</button>
+                <button type="button" id="xcust-preset-copy" class="btn btn-cyan" style="padding: 3px 9px; font-size: 0.74rem;">⇄ Copy From Calculated</button>
+              </div>
+            </div>
+
+            <div class="grid-2" style="gap: 12px;">
+              <!-- Custom Tweeter Branch -->
+              <div style="background: rgba(0,0,0,0.22); border: 1px solid rgba(255,170,0,0.3); border-radius: 6px; padding: 10px;">
+                <div style="font-size: 0.78rem; font-weight: 700; color: var(--accent-amber); margin-bottom: 8px;">TWEETER BRANCH (HPF)</div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; align-items: end;">
+                  <div>
+                    <label style="display: flex; align-items: center; gap: 5px; font-size: 0.73rem; cursor: pointer; margin-bottom: 3px;">
+                      <input type="checkbox" id="xcust-tw-use-c1" checked> Series C1 (µF)
+                    </label>
+                    <input type="number" id="xcust-tw-c1" value="4.7" min="0.1" max="500" step="0.1" class="form-control" style="padding: 4px 6px; font-size: 0.8rem;">
+                  </div>
+                  <div>
+                    <label style="display: flex; align-items: center; gap: 5px; font-size: 0.73rem; cursor: pointer; margin-bottom: 3px;">
+                      <input type="checkbox" id="xcust-tw-use-l1"> Shunt L1 (mH)
+                    </label>
+                    <input type="number" id="xcust-tw-l1" value="0.39" min="0.01" max="50" step="0.01" class="form-control" style="padding: 4px 6px; font-size: 0.8rem;">
+                  </div>
+                  <div>
+                    <label for="xcust-tw-rser" style="display: block; font-size: 0.73rem; color: var(--text-muted); margin-bottom: 3px;">Series R (Ω)</label>
+                    <input type="number" id="xcust-tw-rser" value="0" min="0" max="50" step="0.5" class="form-control" style="padding: 4px 6px; font-size: 0.8rem;">
+                  </div>
+                </div>
+                <div style="display: flex; align-items: center; justify-content: space-between; margin-top: 8px; gap: 8px; flex-wrap: wrap;">
+                  <div id="xcust-tw-readout" style="font-size: 0.74rem; font-family: var(--font-mono); color: var(--accent-amber);">1st-Order HPF • fc=4233 Hz (6 dB/oct)</div>
+                  <label style="display: flex; align-items: center; gap: 5px; font-size: 0.74rem; cursor: pointer;">
+                    <input type="checkbox" id="xcust-tw-inv"> Invert Polarity (−/+)
+                  </label>
+                </div>
+              </div>
+
+              <!-- Custom Woofer Branch -->
+              <div style="background: rgba(0,0,0,0.22); border: 1px solid rgba(0,240,255,0.28); border-radius: 6px; padding: 10px;">
+                <div style="font-size: 0.78rem; font-weight: 700; color: var(--accent-cyan); margin-bottom: 8px;">WOOFER BRANCH (LPF)</div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: end;">
+                  <div>
+                    <label style="display: flex; align-items: center; gap: 5px; font-size: 0.73rem; cursor: pointer; margin-bottom: 3px;">
+                      <input type="checkbox" id="xcust-wf-use-l2"> Series L2 (mH)
+                    </label>
+                    <input type="number" id="xcust-wf-l2" value="0.50" min="0.01" max="50" step="0.01" class="form-control" style="padding: 4px 6px; font-size: 0.8rem;">
+                  </div>
+                  <div>
+                    <label style="display: flex; align-items: center; gap: 5px; font-size: 0.73rem; cursor: pointer; margin-bottom: 3px;">
+                      <input type="checkbox" id="xcust-wf-use-c2"> Shunt C2 (µF)
+                    </label>
+                    <input type="number" id="xcust-wf-c2" value="4.0" min="0.1" max="500" step="0.1" class="form-control" style="padding: 4px 6px; font-size: 0.8rem;">
+                  </div>
+                </div>
+                <div id="xcust-wf-readout" style="font-size: 0.74rem; font-family: var(--font-mono); color: var(--accent-cyan); margin-top: 8px;">Full-Range (Bypass — no woofer filter)</div>
+              </div>
+            </div>
+
+            <div id="xcust-warnings" style="margin-top: 8px; font-size: 0.75rem; line-height: 1.45;"></div>
+          </div>
+
+          <div id="xover-std-controls" class="grid-3" style="gap: 14px; margin-bottom: 14px;">
             <div class="form-group" style="margin-bottom: 0;">
               <label for="xover-topology" title="Choose 2-Way (woofer + tweeter), 3-Way (+ midrange), or Sub + Main speaker.">System Type (Ways)</label>
               <select id="xover-topology" class="form-control">

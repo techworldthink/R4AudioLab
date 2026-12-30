@@ -109,6 +109,21 @@ export class CrossoverDesigner {
       userInvertTweeter: null      // null = follow alignment recommendation
     };
 
+    // Custom Parts Bench Simulator (test your own C / L / R parts!)
+    this.isCustomMode = false;
+    this.custom = {
+      twUseC1: true,
+      twC1: 4.7,       // µF series cap on tweeter
+      twUseL1: false,
+      twL1: 0.39,      // mH shunt coil on tweeter
+      twRser: 0,       // Ω optional series resistor on tweeter
+      twInvert: false, // tweeter polarity invert
+      wfUseL2: false,
+      wfL2: 0.50,      // mH series coil on woofer
+      wfUseC2: false,
+      wfC2: 4.0        // µF shunt cap on woofer
+    };
+
     this.lastResult = null;
     this.canvas = null;
     this.ctx = null;
@@ -378,7 +393,183 @@ export class CrossoverDesigner {
     };
   }
 
+  /**
+   * Analyze user's custom bench parts (exact analog transfer function params + warnings)
+   */
+  analyzeCustom() {
+    const k = this.custom;
+    const Rt = Math.max(1, parseFloat(this.config.tweeterOhm) || 8);
+    const Rw = Math.max(1, parseFloat(this.config.wooferOhm) || 8);
+    const rSer = Math.max(0, parseFloat(k.twRser) || 0);
+    const Reff = Rt + rSer;
+    const twGainLin = Rt / Reff;
+    const twAttenDb = 20 * Math.log10(twGainLin);
+    const warnings = [];
+
+    // ── Tweeter HPF branch ──
+    const hasC1 = k.twUseC1 && k.twC1 > 0;
+    const hasL1 = k.twUseL1 && k.twL1 > 0;
+    let tweeter;
+    if (hasC1 && hasL1) {
+      const C = k.twC1 * 1e-6;
+      const L = k.twL1 * 1e-3;
+      const f0 = 1 / (2 * Math.PI * Math.sqrt(L * C));
+      const w0 = 2 * Math.PI * f0;
+      const q = Reff / (w0 * L);
+      tweeter = {
+        order: 2, type: 'hp', freq: f0, q,
+        gainLin: twGainLin, attenDb: twAttenDb, invert: !!k.twInvert,
+        label: `2nd-Order HPF • f₀=${Math.round(f0)} Hz, Q=${q.toFixed(2)}`
+      };
+      if (q > 0.85) warnings.push(`Tweeter Q=${q.toFixed(2)} is underdamped — expect a resonant peak near ${Math.round(f0)} Hz.`);
+    } else if (hasC1) {
+      const C = k.twC1 * 1e-6;
+      const fc = 1 / (2 * Math.PI * Reff * C);
+      tweeter = {
+        order: 1, type: 'hp', freq: fc, q: null,
+        gainLin: twGainLin, attenDb: twAttenDb, invert: !!k.twInvert,
+        label: `1st-Order HPF (Cap only) • fc=${Math.round(fc)} Hz (6 dB/oct)`
+      };
+    } else if (hasL1) {
+      warnings.push('⚠ Shunt L1 on tweeter WITHOUT series C1 shorts bass into your amplifier! Add C1 or turn L1 off.');
+      tweeter = {
+        order: 0, type: 'hp', freq: 0, q: null,
+        gainLin: twGainLin, attenDb: twAttenDb, invert: !!k.twInvert,
+        label: 'UNSAFE: L1 shunt with no C1 (simulated as Bypass)'
+      };
+    } else {
+      tweeter = {
+        order: 0, type: 'hp', freq: 0, q: null,
+        gainLin: twGainLin, attenDb: twAttenDb, invert: !!k.twInvert,
+        label: 'Full-Range (Bypass — no tweeter filter!)'
+      };
+      warnings.push('⚠ No capacitor on tweeter — full bass signal passes through! Keep volume very low on real tweeters.');
+    }
+
+    // ── Woofer LPF branch ──
+    const hasL2 = k.wfUseL2 && k.wfL2 > 0;
+    const hasC2 = k.wfUseC2 && k.wfC2 > 0;
+    let woofer;
+    if (hasL2 && hasC2) {
+      const L = k.wfL2 * 1e-3;
+      const C = k.wfC2 * 1e-6;
+      const f0 = 1 / (2 * Math.PI * Math.sqrt(L * C));
+      const w0 = 2 * Math.PI * f0;
+      const q = Rw / (w0 * L);
+      woofer = {
+        order: 2, type: 'lp', freq: f0, q,
+        gainLin: 1, attenDb: 0, invert: false,
+        label: `2nd-Order LPF • f₀=${Math.round(f0)} Hz, Q=${q.toFixed(2)}`
+      };
+      if (q > 0.85) warnings.push(`Woofer Q=${q.toFixed(2)} is underdamped — expect a resonant hump near ${Math.round(f0)} Hz.`);
+    } else if (hasL2) {
+      const L = k.wfL2 * 1e-3;
+      const fc = Rw / (2 * Math.PI * L);
+      woofer = {
+        order: 1, type: 'lp', freq: fc, q: null,
+        gainLin: 1, attenDb: 0, invert: false,
+        label: `1st-Order LPF (Coil only) • fc=${Math.round(fc)} Hz (6 dB/oct)`
+      };
+    } else if (hasC2) {
+      warnings.push('⚠ Shunt C2 on woofer WITHOUT series L2 shorts treble into your amplifier! Add L2 or turn C2 off.');
+      woofer = {
+        order: 0, type: 'lp', freq: 0, q: null,
+        gainLin: 1, attenDb: 0, invert: false,
+        label: 'UNSAFE: C2 shunt with no L2 (simulated as Bypass)'
+      };
+    } else {
+      woofer = {
+        order: 0, type: 'lp', freq: 0, q: null,
+        gainLin: 1, attenDb: 0, invert: false,
+        label: 'Full-Range (Bypass — no woofer filter)'
+      };
+    }
+
+    return { tweeter, woofer, rSer, Rt, Rw, warnings };
+  }
+
+  copyCalculatedToCustom() {
+    const prev = this.isCustomMode;
+    this.isCustomMode = false;
+    const calc = this.recalculate();
+    const twP = calc.bands?.tweeter?.parts || [];
+    const wfP = calc.bands?.woofer?.parts || [];
+    const c1 = twP.find(p => p.kind === 'C' && p.role === 'series');
+    const l1 = twP.find(p => p.kind === 'L' && p.role === 'shunt');
+    const l2 = wfP.find(p => p.kind === 'L' && p.role === 'series');
+    const c2 = wfP.find(p => p.kind === 'C' && p.role === 'shunt');
+
+    this.custom = {
+      twUseC1: !!c1,
+      twC1: c1 ? c1.std : 4.7,
+      twUseL1: !!l1,
+      twL1: l1 ? l1.std : 0.39,
+      twRser: 0,
+      twInvert: !!calc.invertTweeter,
+      wfUseL2: !!l2,
+      wfL2: l2 ? l2.std : 0.5,
+      wfUseC2: !!c2,
+      wfC2: c2 ? c2.std : 4.0
+    };
+    this.isCustomMode = prev;
+    return this.custom;
+  }
+
+  _customTransfer(spec, f) {
+    if (spec.order === 0) return [spec.gainLin, 0];
+    const r = f / spec.freq;
+    const s = spec.type === 'lp' ? [0, r] : [0, -1 / r];
+    const coeffs = spec.order === 1 ? [1, 1] : [1, 1 / Math.max(0.1, spec.q), 1];
+    const h = this._complexDiv([1, 0], this._evalPoly(coeffs, s));
+    return [h[0] * spec.gainLin, h[1] * spec.gainLin];
+  }
+
   recalculate() {
+    if (this.isCustomMode) {
+      const cust = this.analyzeCustom();
+      const twParts = [];
+      const wfParts = [];
+      if (this.custom.twUseC1 && this.custom.twC1 > 0) {
+        twParts.push({ label: 'C1', kind: 'C', role: 'series', band: 'HPF', exact: this.custom.twC1, unit: 'µF', std: this.custom.twC1, errPct: 0 });
+      }
+      if (this.custom.twUseL1 && this.custom.twL1 > 0) {
+        twParts.push({ label: 'L1', kind: 'L', role: 'shunt', band: 'HPF', exact: this.custom.twL1, unit: 'mH', std: this.custom.twL1, errPct: 0 });
+      }
+      if (this.custom.wfUseL2 && this.custom.wfL2 > 0) {
+        wfParts.push({ label: 'L2', kind: 'L', role: 'series', band: 'LPF', exact: this.custom.wfL2, unit: 'mH', std: this.custom.wfL2, errPct: 0 });
+      }
+      if (this.custom.wfUseC2 && this.custom.wfC2 > 0) {
+        wfParts.push({ label: 'C2', kind: 'C', role: 'shunt', band: 'LPF', exact: this.custom.wfC2, unit: 'µF', std: this.custom.wfC2, errPct: 0 });
+      }
+
+      const customParts = [...twParts, ...wfParts];
+      if (cust.rSer > 0) {
+        customParts.push({ label: 'Rser', kind: 'R', role: 'series', band: 'TW PAD', exact: cust.rSer, unit: 'Ω', std: cust.rSer, errPct: 0 });
+      }
+
+      this.lastResult = {
+        config: { ...this.config },
+        isCustom: true,
+        customAnalysis: cust,
+        proto: { name: 'Custom Bench Crossover', sumNote: 'Simulating your exact custom C / L / R parts and driver impedances.' },
+        advisor: this.computeAdvisor(),
+        bands: {
+          woofer:  { parts: wfParts, freq: Math.round(cust.woofer.freq || 0), ohm: cust.Rw, invert: false },
+          tweeter: { parts: twParts, freq: Math.round(cust.tweeter.freq || 0), ohm: cust.Rt, invert: cust.tweeter.invert }
+        },
+        parts: customParts,
+        zobel: null,
+        tweeterLpad: null,
+        midLpad: null,
+        invertTweeter: cust.tweeter.invert,
+        invertMid: false
+      };
+
+      this.renderSchematicSVG();
+      this.drawResponsePlot();
+      return this.lastResult;
+    }
+
     const c = this.config;
     const proto = PROTOTYPES[c.order][c.alignment] || PROTOTYPES[2].lr;
     const advisor = this.computeAdvisor();
@@ -558,9 +749,9 @@ export class CrossoverDesigner {
       ctx.fillText(`${db > 0 ? '+' : ''}${db}`, padL - 6, y + 3);
     });
 
-    // Safe overlap zone highlight for 2-way
+    // Safe overlap zone highlight for 2-way (calculated mode only)
     const adv = this.lastResult.advisor;
-    if (adv.safeMax > adv.safeMin && c.topology !== '3way') {
+    if (!this.lastResult.isCustom && adv.safeMax > adv.safeMin && c.topology !== '3way') {
       const x1 = fToX(Math.max(minF, adv.safeMin));
       const x2 = fToX(Math.min(maxF, adv.safeMax));
       ctx.fillStyle = 'rgba(63, 185, 80, 0.08)';
@@ -576,7 +767,16 @@ export class CrossoverDesigner {
       const f = minF * Math.pow(maxF / minF, i / samples);
       const x = fToX(f);
 
-      if (c.topology === '3way') {
+      if (this.lastResult.isCustom) {
+        const ca = this.lastResult.customAnalysis;
+        const hW = this._customTransfer(ca.woofer, f);
+        const hTraw = this._customTransfer(ca.tweeter, f);
+        const hT = ca.tweeter.invert ? [-hTraw[0], -hTraw[1]] : hTraw;
+        const sum = this._complexAdd(hW, hT);
+        lpPts.push([x, dbToY(20 * Math.log10(Math.hypot(hW[0], hW[1]) + 1e-6))]);
+        hpPts.push([x, dbToY(20 * Math.log10(Math.hypot(hT[0], hT[1]) + 1e-6))]);
+        sumPts.push([x, dbToY(20 * Math.log10(Math.hypot(sum[0], sum[1]) + 1e-6))]);
+      } else if (c.topology === '3way') {
         const hW = this._filterTransfer('lp', c.order, c.alignment, f, c.fLow);
         const hM1 = this._filterTransfer('hp', c.order, c.alignment, f, c.fLow);
         const hM2 = this._filterTransfer('lp', c.order, c.alignment, f, c.fHigh);
@@ -630,7 +830,11 @@ export class CrossoverDesigner {
       ctx.fillText(label, mx, padT - 8);
     };
 
-    if (c.topology === '3way') {
+    if (this.lastResult.isCustom) {
+      const ca = this.lastResult.customAnalysis;
+      if (ca.woofer.freq > 20) drawMarker(Math.round(ca.woofer.freq), `WF: ${Math.round(ca.woofer.freq)}Hz`);
+      if (ca.tweeter.freq > 20) drawMarker(Math.round(ca.tweeter.freq), `TW: ${Math.round(ca.tweeter.freq)}Hz`);
+    } else if (c.topology === '3way') {
       drawMarker(c.fLow, `fLow: ${c.fLow}Hz`);
       drawMarker(c.fHigh, `fHigh: ${c.fHigh}Hz`);
     } else {
@@ -761,6 +965,9 @@ export class CrossoverDesigner {
         if (p.kind === 'C') {
           out += this._svgCapH(x, topY, p.label, valStr);
           x += 36;
+        } else if (p.kind === 'R') {
+          out += this._svgResH(x, topY, p.label, valStr);
+          x += 48;
         } else {
           out += this._svgIndH(x, topY, p.label, valStr);
           x += 52;
@@ -829,13 +1036,34 @@ export class CrossoverDesigner {
     if (!this.svgContainer || !this.lastResult) return;
     const { config: c, bands, zobel, tweeterLpad, midLpad, proto } = this.lastResult;
 
-    const is3 = c.topology === '3way';
+    const is3 = !this.lastResult.isCustom && c.topology === '3way';
     const busX = 82;
     let branches = '';
     let maxW = 740;
     let height = is3 ? 470 : 320;
 
-    if (is3) {
+    if (this.lastResult.isCustom) {
+      const ca = this.lastResult.customAnalysis;
+      const twExtra = ca.rSer > 0
+        ? [{ label: 'Rser', kind: 'R', role: 'series', std: ca.rSer, unit: 'Ω' }]
+        : [];
+      const twParts = [...twExtra, ...bands.tweeter.parts];
+      const twLabel = ca.tweeter.order === 0
+        ? 'Tweeter (BYPASS)'
+        : `Tweeter (${ca.tweeter.order === 1 ? '1st' : '2nd'} @ ${Math.round(ca.tweeter.freq)}Hz)`;
+      const wfLabel = ca.woofer.order === 0
+        ? 'Woofer (FULL-RANGE)'
+        : `Woofer (${ca.woofer.order === 1 ? '1st' : '2nd'} @ ${Math.round(ca.woofer.freq)}Hz)`;
+
+      const twB = this._svgBranch(twParts, busX, 50, 156, null, null, {
+        title: twLabel, ohmLabel: `${c.tweeterOhm} Ω`, invert: bands.tweeter.invert, color: '#ffaa00'
+      });
+      const wfB = this._svgBranch(bands.woofer.parts, busX, 198, 304, null, null, {
+        title: wfLabel, ohmLabel: `${c.wooferOhm} Ω`, invert: false, color: '#00f0ff'
+      });
+      branches = twB.svg + wfB.svg;
+      maxW = Math.max(740, twB.maxX, wfB.maxX);
+    } else if (is3) {
       const twB = this._svgBranch(bands.tweeter.parts, busX, 46, 152, tweeterLpad, null, {
         title: `Tweeter (HPF ≥${c.fHigh}Hz)`, ohmLabel: `${c.tweeterOhm} Ω`, invert: false, color: '#ffaa00'
       });

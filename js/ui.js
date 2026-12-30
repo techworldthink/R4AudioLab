@@ -2262,21 +2262,47 @@ class R4AudioLabApp {
       const res = this.crossoverDesigner.recalculate();
       this.renderCrossoverUI(res);
       if (this.xoverRouter) {
-        this.xoverRouter.syncCrossoverParams(this.crossoverDesigner.config);
+        if (this.crossoverDesigner.isCustomMode && res.customAnalysis) {
+          this.xoverRouter.syncCustomParams(res.customAnalysis);
+        } else {
+          this.xoverRouter.syncCustomParams(null);
+          this.xoverRouter.syncCrossoverParams(this.crossoverDesigner.config);
+        }
         this.syncRouterPolarityFromDesigner(res);
       }
     };
 
+    const syncCustomInputsFromState = () => {
+      if (!this.crossoverDesigner) return;
+      const k = this.crossoverDesigner.custom;
+      const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = !!v; };
+      const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+      setChk('xcust-tw-use-c1', k.twUseC1);
+      setVal('xcust-tw-c1', k.twC1);
+      setChk('xcust-tw-use-l1', k.twUseL1);
+      setVal('xcust-tw-l1', k.twL1);
+      setVal('xcust-tw-rser', k.twRser);
+      setChk('xcust-tw-inv', k.twInvert);
+      setChk('xcust-wf-use-l2', k.wfUseL2);
+      setVal('xcust-wf-l2', k.wfL2);
+      setChk('xcust-wf-use-c2', k.wfUseC2);
+      setVal('xcust-wf-c2', k.wfC2);
+    };
+
     const applyXoverLevel = (level) => {
       this.xoverLevel = level;
+      const isCustom = level === 'custom';
+      if (this.crossoverDesigner) this.crossoverDesigner.isCustomMode = isCustom;
+
       const btnBasic = document.getElementById('xover-lvl-basic');
       const btnMod = document.getElementById('xover-lvl-moderate');
       const btnAdv = document.getElementById('xover-lvl-advanced');
-      [[btnBasic, 'basic'], [btnMod, 'moderate'], [btnAdv, 'advanced']].forEach(([b, name]) => {
+      const btnCust = document.getElementById('xover-lvl-custom');
+      [[btnBasic, 'basic'], [btnMod, 'moderate'], [btnAdv, 'advanced'], [btnCust, 'custom']].forEach(([b, name]) => {
         if (!b) return;
         const on = name === level;
-        b.style.background = on ? 'rgba(0,240,255,0.16)' : 'transparent';
-        b.style.color = on ? 'var(--accent-cyan)' : 'var(--text-muted)';
+        b.style.background = on ? (name === 'custom' ? 'rgba(163,113,247,0.22)' : 'rgba(0,240,255,0.16)') : 'transparent';
+        b.style.color = on ? (name === 'custom' ? 'var(--accent-purple)' : 'var(--accent-cyan)') : 'var(--text-muted)';
         b.style.fontWeight = on ? '600' : '400';
       });
 
@@ -2291,11 +2317,16 @@ class R4AudioLabApp {
         el.style.display = showAdv ? el.dataset.origDisplay : 'none';
       });
 
+      const custPanel = document.getElementById('xover-custom-panel');
+      const stdCtrl = document.getElementById('xover-std-controls');
+      if (custPanel) custPanel.style.display = isCustom ? '' : 'none';
+      if (stdCtrl) stdCtrl.style.display = isCustom ? 'none' : '';
+
       // Adjust optional networks cleanly for the selected level
       const zChk = document.getElementById('xover-opt-zobel');
       const lChk = document.getElementById('xover-opt-lpad');
       const fChk = document.getElementById('xover-opt-flip-sim');
-      if (level === 'basic') {
+      if (level === 'basic' || level === 'custom') {
         if (zChk) zChk.checked = false;
         if (lChk) lChk.checked = false;
         if (fChk) fChk.checked = false;
@@ -2309,12 +2340,66 @@ class R4AudioLabApp {
         if (lChk) lChk.checked = true;
         this.crossoverDesigner?.updateConfig({ enableZobel: true, enableLpad: true });
       }
+      if (isCustom) syncCustomInputsFromState();
       syncAll();
     };
 
     document.getElementById('xover-lvl-basic')?.addEventListener('click', () => applyXoverLevel('basic'));
     document.getElementById('xover-lvl-moderate')?.addEventListener('click', () => applyXoverLevel('moderate'));
     document.getElementById('xover-lvl-advanced')?.addEventListener('click', () => applyXoverLevel('advanced'));
+    document.getElementById('xover-lvl-custom')?.addEventListener('click', () => applyXoverLevel('custom'));
+
+    // Custom bench parts inputs
+    const bindCust = (id, key, parse = v => v) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      const evt = el.type === 'checkbox' ? 'change' : 'input';
+      el.addEventListener(evt, () => {
+        if (!this.crossoverDesigner) return;
+        this.crossoverDesigner.custom[key] = el.type === 'checkbox' ? el.checked : parse(el.value);
+        syncAll();
+      });
+    };
+    bindCust('xcust-tw-use-c1', 'twUseC1');
+    bindCust('xcust-tw-c1', 'twC1', v => Math.max(0.05, parseFloat(v) || 0));
+    bindCust('xcust-tw-use-l1', 'twUseL1');
+    bindCust('xcust-tw-l1', 'twL1', v => Math.max(0.01, parseFloat(v) || 0));
+    bindCust('xcust-tw-rser', 'twRser', v => Math.max(0, parseFloat(v) || 0));
+    bindCust('xcust-tw-inv', 'twInvert');
+    bindCust('xcust-wf-use-l2', 'wfUseL2');
+    bindCust('xcust-wf-l2', 'wfL2', v => Math.max(0.01, parseFloat(v) || 0));
+    bindCust('xcust-wf-use-c2', 'wfUseC2');
+    bindCust('xcust-wf-c2', 'wfC2', v => Math.max(0.05, parseFloat(v) || 0));
+
+    document.getElementById('xcust-preset-caponly')?.addEventListener('click', () => {
+      if (!this.crossoverDesigner) return;
+      Object.assign(this.crossoverDesigner.custom, {
+        twUseC1: true, twC1: 4.7, twUseL1: false, twRser: 0, twInvert: false,
+        wfUseL2: false, wfUseC2: false
+      });
+      syncCustomInputsFromState();
+      syncAll();
+    });
+    document.getElementById('xcust-preset-1st')?.addEventListener('click', () => {
+      if (!this.crossoverDesigner) return;
+      const Rt = this.crossoverDesigner.config.tweeterOhm || 8;
+      const Rw = this.crossoverDesigner.config.wooferOhm || 8;
+      const fc = this.crossoverDesigner.config.fc || 3000;
+      const w = 2 * Math.PI * fc;
+      Object.assign(this.crossoverDesigner.custom, {
+        twUseC1: true, twC1: +(1e6 / (w * Rt)).toFixed(2), twUseL1: false, twRser: 0, twInvert: false,
+        wfUseL2: true, wfL2: +((Rw * 1000) / w).toFixed(2), wfUseC2: false
+      });
+      syncCustomInputsFromState();
+      syncAll();
+    });
+    document.getElementById('xcust-preset-copy')?.addEventListener('click', () => {
+      if (!this.crossoverDesigner) return;
+      this.crossoverDesigner.copyCalculatedToCustom();
+      syncCustomInputsFromState();
+      syncAll();
+    });
+
     // Initialize to clean Basic mode
     applyXoverLevel('basic');
 
@@ -2631,7 +2716,13 @@ class R4AudioLabApp {
             btnPlay.textContent = 'Loading…';
             // Ensure current designer config is synced before starting
             if (this.crossoverDesigner) {
-              this.xoverRouter.syncCrossoverParams(this.crossoverDesigner.config);
+              const curRes = this.crossoverDesigner.lastResult || this.crossoverDesigner.recalculate();
+              if (this.crossoverDesigner.isCustomMode && curRes.customAnalysis) {
+                this.xoverRouter.syncCustomParams(curRes.customAnalysis);
+              } else {
+                this.xoverRouter.syncCustomParams(null);
+                this.xoverRouter.syncCrossoverParams(this.crossoverDesigner.config);
+              }
             }
             await this.xoverRouter.play();
             updatePlayBtn();
@@ -2838,7 +2929,23 @@ class R4AudioLabApp {
     if (!this.crossoverDesigner) return;
     const data = res || this.crossoverDesigner.lastResult || this.crossoverDesigner.recalculate();
     const { config: c, advisor, proto, parts, zobel, tweeterLpad, midLpad, invertTweeter, invertMid } = data;
-    const is3 = c.topology === '3way';
+    const isCust = !!data.isCustom;
+    const is3 = !isCust && c.topology === '3way';
+
+    // Update Custom bench panel readouts & warnings when in Custom mode
+    if (isCust && data.customAnalysis) {
+      const ca = data.customAnalysis;
+      const twOut = document.getElementById('xcust-tw-readout');
+      const wfOut = document.getElementById('xcust-wf-readout');
+      const warnEl = document.getElementById('xcust-warnings');
+      if (twOut) twOut.textContent = ca.rSer > 0 ? `${ca.tweeter.label} • Pad ${ca.tweeter.attenDb.toFixed(1)} dB` : ca.tweeter.label;
+      if (wfOut) wfOut.textContent = ca.woofer.label;
+      if (warnEl) {
+        warnEl.innerHTML = ca.warnings.length
+          ? ca.warnings.map(w => `<div style="color: var(--accent-amber);">${w}</div>`).join('')
+          : `<div style="color: var(--accent-green-bright);">✓ Safe custom circuit — press <strong>▶ Play Simulator</strong> below to audition these exact parts!</div>`;
+      }
+    }
 
     // Toggle 3-way UI visibility
     const midCard = document.getElementById('xover-mid-card');
@@ -2865,9 +2972,13 @@ class R4AudioLabApp {
     setText('xover-fs-floor-inline', `${advisor.twMinHz} Hz`);
     setText('xover-sum-note', proto.sumNote);
 
-    setText('xsim-label-woofer', is3 ? `WOOFER (LPF ≤${c.fLow}Hz)` : (c.topology === 'subsat' ? `SUB (LPF ≤${c.fc}Hz)` : `WOOFER (LPF ≤${c.fc}Hz)`));
+    setText('xsim-label-woofer', isCust
+      ? (data.customAnalysis.woofer.order === 0 ? 'WOOFER (FULL-RANGE)' : `WOOFER (${data.customAnalysis.woofer.order === 1 ? '1st' : '2nd'} ≤${Math.round(data.customAnalysis.woofer.freq)}Hz)`)
+      : (is3 ? `WOOFER (LPF ≤${c.fLow}Hz)` : (c.topology === 'subsat' ? `SUB (LPF ≤${c.fc}Hz)` : `WOOFER (LPF ≤${c.fc}Hz)`)));
     setText('xsim-label-mid', `MID (BPF ${c.fLow}–${c.fHigh}Hz)`);
-    setText('xsim-label-tweeter', is3 ? `TWEETER (HPF ≥${c.fHigh}Hz)` : (c.topology === 'subsat' ? `MAIN (HPF ≥${c.fc}Hz)` : `TWEETER (HPF ≥${c.fc}Hz)`));
+    setText('xsim-label-tweeter', isCust
+      ? (data.customAnalysis.tweeter.order === 0 ? 'TWEETER (BYPASS)' : `TWEETER (${data.customAnalysis.tweeter.order === 1 ? '1st' : '2nd'} ≥${Math.round(data.customAnalysis.tweeter.freq)}Hz)`)
+      : (is3 ? `TWEETER (HPF ≥${c.fHigh}Hz)` : (c.topology === 'subsat' ? `MAIN (HPF ≥${c.fc}Hz)` : `TWEETER (HPF ≥${c.fc}Hz)`)));
 
     // Polarity badge
     const polBadge = document.getElementById('xover-polarity-badge');
@@ -2931,7 +3042,14 @@ class R4AudioLabApp {
 
     // Dynamic plain-English explanation banner
     const summaryEl = document.getElementById('xover-dynamic-summary');
-    if (summaryEl) {
+    if (summaryEl && isCust && data.customAnalysis) {
+      const ca = data.customAnalysis;
+      summaryEl.innerHTML =
+        `<strong style="color:var(--accent-purple);">[CUSTOM MODE] Live Bench Simulation:</strong> ` +
+        `Testing your exact parts on a <strong>${ca.Rw} Ω</strong> woofer (<em>${ca.woofer.label}</em>) and ` +
+        `<strong>${ca.Rt} Ω</strong> tweeter (<em>${ca.tweeter.label}</em>${ca.rSer > 0 ? `, +${ca.rSer} Ω series resistor` : ''}). ` +
+        `The graph, diagram, and song simulator below all match this exact real-world circuit.`;
+    } else if (summaryEl) {
       const slopeMap = { 1: '6 dB/oct (1st order — gentle)', 2: '12 dB/oct (2nd order — classic)', 3: '18 dB/oct (3rd order — steep)', 4: '24 dB/oct (4th order — very steep)' };
       const topoLabel = is3
         ? `3-way crossover splitting at <strong>${c.fLow} Hz</strong> and <strong>${c.fHigh} Hz</strong>`

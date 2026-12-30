@@ -56,6 +56,9 @@ export class CrossoverRouter {
       tweeter: { route: 'L',  deviceId: '', trimDb: 0, invert: true,  mute: false, solo: false, levelDb: -120 }
     };
 
+    // Custom passive-part simulation override (exact 0th / 1st / 2nd order per driver)
+    this.customSim = null;
+
     // Active Web Audio graph objects
     this.graph = null;
     this.sinkElements = {};        // { woofer: Audio, mid: Audio, tweeter: Audio }
@@ -401,12 +404,15 @@ export class CrossoverRouter {
     if (merger) merger.connect(this.audioCtx.destination);
 
     const p = this.xoverParams;
-    const bandKeys = p.topology === '3way' ? ['woofer', 'mid', 'tweeter'] : ['woofer', 'tweeter'];
+    const isCust = !!(this.customSim && this.customSim.active);
+    const bandKeys = (!isCust && p.topology === '3way') ? ['woofer', 'mid', 'tweeter'] : ['woofer', 'tweeter'];
     const bandGraph = {};
 
     for (const key of bandKeys) {
       const filters = [];
-      if (key === 'woofer') {
+      if (isCust) {
+        filters.push(this._buildCustomChain(this.customSim[key]));
+      } else if (key === 'woofer') {
         const f = p.topology === '3way' ? p.fLow : p.fc;
         filters.push(this._buildFilterChain('lp', f, p.order, p.alignment));
       } else if (key === 'mid') {
@@ -516,15 +522,37 @@ export class CrossoverRouter {
     try { await el.play(); } catch (e) {}
   }
 
+  _buildCustomChain(spec) {
+    if (!spec || spec.order === 0) {
+      const pass = this.audioCtx.createGain();
+      pass.gain.setValueAtTime(1, this.audioCtx.currentTime);
+      return { input: pass, output: pass, nodes: [pass], isDynamic: false };
+    }
+    const sr = this.audioCtx.sampleRate;
+    const f = Math.max(20, Math.min(sr * 0.45, spec.freq));
+    if (spec.order === 1) {
+      const iir = this._createFirstOrderIIR(spec.type, f);
+      return { input: iir, output: iir, nodes: [iir], isDynamic: false };
+    }
+    // Exact 2nd-order RLC passive filter modeled directly with BiquadFilterNode(f0, Q)
+    const bq = this.audioCtx.createBiquadFilter();
+    bq.type = spec.type === 'lp' ? 'lowpass' : 'highpass';
+    bq.frequency.setValueAtTime(f, this.audioCtx.currentTime);
+    bq.Q.setValueAtTime(Math.max(0.05, Math.min(20, spec.q || Math.SQRT1_2)), this.audioCtx.currentTime);
+    return { input: bq, output: bq, nodes: [bq], isDynamic: true };
+  }
+
   _applyBandGains() {
     if (!this.graph) return;
     const anySolo = Object.keys(this.graph.bands).some(k => this.bands[k].solo);
     const now = this.audioCtx.currentTime;
+    const isCust = !!(this.customSim && this.customSim.active);
 
     Object.entries(this.graph.bands).forEach(([key, node]) => {
       const cfg = this.bands[key];
       const audible = anySolo ? cfg.solo : !cfg.mute;
-      const lin = audible ? Math.pow(10, cfg.trimDb / 20) : 0;
+      const custGain = isCust && this.customSim[key] ? (this.customSim[key].gainLin ?? 1) : 1;
+      const lin = audible ? Math.pow(10, cfg.trimDb / 20) * custGain : 0;
       const signed = cfg.invert ? -lin : lin;
       node.gain.gain.setTargetAtTime(signed, now, 0.015);
     });
@@ -683,7 +711,34 @@ export class CrossoverRouter {
 
   // ─── Live Parameter Updates ──────────────────────────────────────────────────
 
+  syncCustomParams(customAnalysis) {
+    if (!customAnalysis) {
+      const wasActive = !!(this.customSim && this.customSim.active);
+      this.customSim = null;
+      if (wasActive && this.isPlaying) {
+        clearTimeout(this._rebuildTimer);
+        this._rebuildTimer = setTimeout(() => { if (this.isPlaying) this._buildGraph(); }, 40);
+      }
+      return;
+    }
+
+    this.customSim = {
+      active: true,
+      woofer: customAnalysis.woofer,
+      tweeter: customAnalysis.tweeter
+    };
+    this.bands.woofer.invert = false;
+    this.bands.tweeter.invert = !!customAnalysis.tweeter.invert;
+
+    if (!this.graph) return;
+    clearTimeout(this._rebuildTimer);
+    this._rebuildTimer = setTimeout(() => {
+      if (this.isPlaying) this._buildGraph();
+    }, 50);
+  }
+
   syncCrossoverParams(params) {
+    if (this.customSim && this.customSim.active) return;
     const prev = this.xoverParams;
     const structureChanged =
       prev.topology !== params.topology ||
