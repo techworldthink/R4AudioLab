@@ -106,8 +106,6 @@ class R4AudioLabApp {
     const el = document.getElementById('site-visit-count');
     if (!el) return;
 
-    const NAMESPACE = 'techworldthink-r4audiolab';
-    const KEY = 'visits';
     const host = window.location.hostname;
     const isLocal = !host || host === 'localhost' || host === '127.0.0.1' || window.location.protocol === 'file:';
 
@@ -117,29 +115,36 @@ class R4AudioLabApp {
     try { alreadyCounted = sessionStorage.getItem(SESSION_FLAG) === '1'; } catch (e) {}
 
     const shouldIncrement = !isLocal && !alreadyCounted;
-    const endpoint = shouldIncrement
-      ? `https://api.counterapi.dev/v1/${NAMESPACE}/${KEY}/up`
-      : `https://api.counterapi.dev/v1/${NAMESPACE}/${KEY}`;
+    const mode = shouldIncrement ? 'hit' : 'get';
 
-    try {
-      const res = await fetch(endpoint, { cache: 'no-store' });
-      if (!res.ok) throw new Error('Counter unavailable');
-      const data = await res.json();
-      if (typeof data?.count === 'number') {
-        el.textContent = data.count.toLocaleString();
-        el.title = isLocal
-          ? 'Live site visit count (read-only on localhost)'
-          : 'Total visits to R4 AudioLab';
-        if (shouldIncrement) {
-          try { sessionStorage.setItem(SESSION_FLAG, '1'); } catch (e) {}
+    // Zero-signup, CORS-enabled public counters (primary: Abacus, fallback: CountAPI revival)
+    const endpoints = [
+      `https://abacus.jasoncameron.dev/${mode}/techworldthink.github.io/r4audiolab-visits`,
+      `https://countapi.mileshilliard.com/api/v1/${mode}/techworldthink_r4audiolab_visits`
+    ];
+
+    for (const url of endpoints) {
+      try {
+        const res = await fetch(url, { cache: 'no-store' });
+        if (!res.ok) continue;
+        const data = await res.json();
+        const val = typeof data?.value === 'number' ? data.value : (typeof data?.count === 'number' ? data.count : null);
+        if (val !== null) {
+          el.textContent = val.toLocaleString();
+          el.title = isLocal
+            ? 'Live global visit count (read-only on localhost)'
+            : 'Total global visits to R4 AudioLab';
+          if (shouldIncrement) {
+            try { sessionStorage.setItem(SESSION_FLAG, '1'); } catch (e) {}
+          }
+          return;
         }
-        return;
+      } catch (e) {
+        // Try next endpoint
       }
-      el.textContent = '—';
-    } catch (e) {
-      // Offline, blocked by ad-blocker, or counter not yet initialized
-      el.textContent = isLocal ? 'local' : '—';
     }
+
+    el.textContent = isLocal ? 'local' : '—';
   }
 
   _getViewFromHash() {
