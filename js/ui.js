@@ -66,6 +66,7 @@ class R4AudioLabApp {
     this.setupUIEventListeners();
     this.initVisualizers();
     this.populateDeviceList();
+    this.setupVisitCounter();
 
     // Open directly to the page in the URL hash (e.g. #crossover-designer, #box-designer)
     const initialHash = this._getViewFromHash();
@@ -98,6 +99,46 @@ class R4AudioLabApp {
         const cur = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
         applyTheme(cur === 'light' ? 'dark' : 'light');
       });
+    }
+  }
+
+  async setupVisitCounter() {
+    const el = document.getElementById('site-visit-count');
+    if (!el) return;
+
+    const NAMESPACE = 'techworldthink-r4audiolab';
+    const KEY = 'visits';
+    const host = window.location.hostname;
+    const isLocal = !host || host === 'localhost' || host === '127.0.0.1' || window.location.protocol === 'file:';
+
+    // Only count once per browser session on the live site (read-only during local dev)
+    const SESSION_FLAG = 'r4_audiolab_visit_counted';
+    let alreadyCounted = false;
+    try { alreadyCounted = sessionStorage.getItem(SESSION_FLAG) === '1'; } catch (e) {}
+
+    const shouldIncrement = !isLocal && !alreadyCounted;
+    const endpoint = shouldIncrement
+      ? `https://api.counterapi.dev/v1/${NAMESPACE}/${KEY}/up`
+      : `https://api.counterapi.dev/v1/${NAMESPACE}/${KEY}`;
+
+    try {
+      const res = await fetch(endpoint, { cache: 'no-store' });
+      if (!res.ok) throw new Error('Counter unavailable');
+      const data = await res.json();
+      if (typeof data?.count === 'number') {
+        el.textContent = data.count.toLocaleString();
+        el.title = isLocal
+          ? 'Live site visit count (read-only on localhost)'
+          : 'Total visits to R4 AudioLab';
+        if (shouldIncrement) {
+          try { sessionStorage.setItem(SESSION_FLAG, '1'); } catch (e) {}
+        }
+        return;
+      }
+      el.textContent = '—';
+    } catch (e) {
+      // Offline, blocked by ad-blocker, or counter not yet initialized
+      el.textContent = isLocal ? 'local' : '—';
     }
   }
 
