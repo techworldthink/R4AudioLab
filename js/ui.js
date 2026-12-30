@@ -22,6 +22,7 @@ import { CrossoverRouter } from './crossover-router.js';
 import { BoxDesigner, suggestDriverDimsMm } from './box-designer.js';
 import { Box3DRenderer } from './box-3d-renderer.js';
 import { VoiceStudio } from './voice-studio.js';
+import { BandRouter } from './band-router.js';
 
 class R4AudioLabApp {
   constructor() {
@@ -41,6 +42,7 @@ class R4AudioLabApp {
     this.boxDesigner = null;
     this.box3D = null;
     this.voiceStudio = null;
+    this.bandRouter = null;
 
     this.currentView = 'dashboard';
     this.animationFrameId = null;
@@ -254,6 +256,9 @@ class R4AudioLabApp {
     }
     if (viewName === 'voice-studio' && this.voiceStudio) {
       setTimeout(() => this.voiceStudio.resizeCanvas(), 50);
+    }
+    if (viewName === 'band-router' && this.bandRouter) {
+      setTimeout(() => this.bandRouter.resizeCanvas(), 50);
     }
     if (viewName !== 'speaker-test' && this.speakerTest && this.speakerTest.isPlaying) {
       this.speakerTest.stopTone();
@@ -484,6 +489,13 @@ class R4AudioLabApp {
     this.voiceStudio.onChange = () => this.renderVoiceStudioUI();
     this.voiceStudio.initCanvas('vs-timeline-canvas');
     this.renderVoiceStudioUI();
+
+    // Custom Frequency Band Router (Multi-Band Song Splitter & Channel Router)
+    this.bandRouter = new BandRouter();
+    this.bandRouter.onChange = (rebuildList) => this.renderBandRouterUI(rebuildList);
+    this.bandRouter.initCanvas('br-spectrum-canvas');
+    this.renderBandRouterUI(true);
+    this.populateBandRouterOutputs();
   }
 
   async populateDeviceList() {
@@ -1911,6 +1923,433 @@ class R4AudioLabApp {
 
     // --- Voice Studio (Recorder, Timeline Editor & Noise Remover) ---
     this.setupVoiceStudioEventListeners();
+
+    // --- Custom Frequency Band Router ---
+    this.setupBandRouterEventListeners();
+  }
+
+  setupBandRouterEventListeners() {
+    const br = () => this.bandRouter;
+    const playBtn = document.getElementById('br-btn-play');
+    const trackNameEl = document.getElementById('br-track-name');
+    const pinkBtn = document.getElementById('br-src-pink');
+    const whiteBtn = document.getElementById('br-src-white');
+    const seekEl = document.getElementById('br-seek');
+    const timeEl = document.getElementById('br-time');
+
+    const fmtTime = (s) => {
+      if (!Number.isFinite(s) || s < 0) return '0:00';
+      const m = Math.floor(s / 60);
+      const sec = Math.floor(s % 60);
+      return `${m}:${String(sec).padStart(2, '0')}`;
+    };
+
+    const syncSourceBtns = () => {
+      const src = br()?.sourceType || 'file';
+      if (pinkBtn) {
+        pinkBtn.style.borderColor = src === 'pink' ? 'var(--accent-cyan)' : '';
+        pinkBtn.style.color = src === 'pink' ? 'var(--accent-cyan)' : '';
+      }
+      if (whiteBtn) {
+        whiteBtn.style.borderColor = src === 'white' ? 'var(--accent-cyan)' : '';
+        whiteBtn.style.color = src === 'white' ? 'var(--accent-cyan)' : '';
+      }
+    };
+
+    const syncPlayBtn = () => {
+      if (!playBtn || !br()) return;
+      if (br().isPlaying) {
+        playBtn.textContent = '⏹ Stop';
+        playBtn.className = 'btn btn-danger';
+      } else {
+        playBtn.textContent = '▶ Play';
+        playBtn.className = 'btn btn-primary';
+      }
+    };
+
+    if (br()) {
+      br().onTrackEnded = () => {
+        syncPlayBtn();
+        if (seekEl) seekEl.value = '0';
+      };
+    }
+
+    document.getElementById('br-file-input')?.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file || !br()) return;
+      const wasPlaying = br().isPlaying;
+      if (wasPlaying) br().stop();
+      br().loadFile(file);
+      if (trackNameEl) trackNameEl.textContent = `♪ ${file.name}`;
+      if (seekEl) seekEl.value = '0';
+      if (timeEl) timeEl.textContent = '0:00 / 0:00';
+      syncSourceBtns();
+      syncPlayBtn();
+    });
+
+    pinkBtn?.addEventListener('click', () => {
+      if (!br()) return;
+      br().setSourceType('pink');
+      if (trackNameEl) trackNameEl.textContent = 'Pink Noise (−3 dB/oct)';
+      if (seekEl) seekEl.value = '0';
+      if (timeEl) timeEl.textContent = '∞';
+      syncSourceBtns();
+      syncPlayBtn();
+    });
+
+    whiteBtn?.addEventListener('click', () => {
+      if (!br()) return;
+      br().setSourceType('white');
+      if (trackNameEl) trackNameEl.textContent = 'White Noise (Flat Spectrum)';
+      if (seekEl) seekEl.value = '0';
+      if (timeEl) timeEl.textContent = '∞';
+      syncSourceBtns();
+      syncPlayBtn();
+    });
+
+    playBtn?.addEventListener('click', async () => {
+      if (!br()) return;
+      if (br().isPlaying) {
+        br().stop();
+        syncPlayBtn();
+        br().renderSpectrum();
+        return;
+      }
+      playBtn.disabled = true;
+      playBtn.textContent = 'Loading…';
+      try {
+        await br().play();
+        if (br().maxChannels > 2) this.populateBandRouterOutputs();
+      } catch (err) {
+        alert(err.message || 'Could not start Band Router playback.');
+      } finally {
+        playBtn.disabled = false;
+        syncPlayBtn();
+      }
+    });
+
+    document.getElementById('br-loop')?.addEventListener('change', (e) => {
+      if (!br()) return;
+      br().isLooping = e.target.checked;
+      if (br().audioEl) br().audioEl.loop = br().isLooping;
+      if (br().bufferSource) br().bufferSource.loop = br().isLooping;
+    });
+
+    document.getElementById('br-mono')?.addEventListener('change', (e) => {
+      if (!br()) return;
+      br().monoSum = e.target.checked;
+      if (br().isPlaying) br()._buildGraph();
+    });
+
+    document.getElementById('br-limiter')?.addEventListener('change', (e) => {
+      br()?.setLimiter(e.target.checked);
+    });
+
+    const masterVol = document.getElementById('br-master-vol');
+    const masterVolVal = document.getElementById('br-master-vol-val');
+    masterVol?.addEventListener('input', () => {
+      const pct = Number(masterVol.value);
+      if (masterVolVal) masterVolVal.textContent = `${pct}%`;
+      br()?.setMasterGain(pct / 100);
+    });
+
+    this._brSeeking = false;
+    seekEl?.addEventListener('pointerdown', () => { this._brSeeking = true; });
+    seekEl?.addEventListener('pointerup', () => { this._brSeeking = false; });
+    seekEl?.addEventListener('change', () => {
+      this._brSeeking = false;
+      if (!br() || br().sourceType !== 'file') return;
+      const dur = br().getDuration();
+      if (dur > 0) br().seek((Number(seekEl.value) / 100) * dur);
+    });
+    seekEl?.addEventListener('input', () => {
+      if (!br() || br().sourceType !== 'file') return;
+      const dur = br().getDuration();
+      if (dur > 0 && timeEl) {
+        timeEl.textContent = `${fmtTime((Number(seekEl.value) / 100) * dur)} / ${fmtTime(dur)}`;
+      }
+    });
+
+    document.querySelectorAll('.br-preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (!br()) return;
+        br().loadPreset(btn.dataset.preset, true);
+      });
+    });
+
+    const modeChBtn = document.getElementById('br-mode-channel');
+    const modeDevBtn = document.getElementById('br-mode-device');
+    const applyModeUI = (mode) => {
+      if (modeChBtn) {
+        modeChBtn.style.borderColor = mode === 'channel' ? 'var(--accent-cyan)' : '';
+        modeChBtn.style.color = mode === 'channel' ? 'var(--accent-cyan)' : '';
+      }
+      if (modeDevBtn) {
+        modeDevBtn.style.borderColor = mode === 'device' ? 'var(--accent-cyan)' : '';
+        modeDevBtn.style.color = mode === 'device' ? 'var(--accent-cyan)' : '';
+      }
+    };
+
+    modeChBtn?.addEventListener('click', async () => {
+      if (!br()) return;
+      await br().setRoutingMode('channel');
+      applyModeUI('channel');
+      this.populateBandRouterOutputs();
+      this.renderBandRouterUI(true);
+    });
+
+    modeDevBtn?.addEventListener('click', async () => {
+      if (!br()) return;
+      await br().setRoutingMode('device');
+      applyModeUI('device');
+      await this.populateBandRouterOutputs();
+      this.renderBandRouterUI(true);
+    });
+
+    document.getElementById('br-btn-refresh-out')?.addEventListener('click', async () => {
+      await this.populateBandRouterOutputs();
+      this.renderBandRouterUI(true);
+    });
+
+    document.getElementById('br-btn-add-band')?.addEventListener('click', () => {
+      if (!br()) return;
+      const last = br().bands[br().bands.length - 1];
+      const nextMin = last && last.maxHz < 16000 ? last.maxHz : 500;
+      const nextMax = Math.min(20000, Math.max(nextMin + 200, nextMin * 2.5));
+      br().addBand({ minHz: Math.round(nextMin), maxHz: Math.round(nextMax), route: 'LR' });
+    });
+
+    // Store helper for live loop
+    this._brFmtTime = fmtTime;
+  }
+
+  async populateBandRouterOutputs() {
+    const br = this.bandRouter;
+    if (!br) return;
+    await br.refreshOutputDevices();
+
+    const badge = document.getElementById('br-hw-badge');
+    if (badge) {
+      if (br.maxChannels > 2) {
+        badge.textContent = `${br.maxChannels}-CH DISCRETE`;
+        badge.className = 'card-badge badge-calibrated';
+      } else if (br.outputDevices.length > 1 && br.sinkIdSupported) {
+        badge.textContent = `STEREO • ${br.outputDevices.length} OUTPUTS`;
+        badge.className = 'card-badge badge-calibrated';
+      } else {
+        badge.textContent = 'STEREO (L / R)';
+        badge.className = 'card-badge badge-calibrated';
+      }
+    }
+
+    const hint = document.getElementById('br-mode-hint');
+    if (hint) {
+      if (br.routingMode === 'device') {
+        hint.textContent = br.sinkIdSupported
+          ? `Output Sockets mode: route each band to its own physical DAC/headphone jack (${br.outputDevices.length} detected). Best in Chrome/Edge over HTTPS or localhost.`
+          : 'Note: This browser does not support setSinkId() for separate output sockets — use Channel (L/R/Multi) mode instead.';
+      } else {
+        hint.textContent = br.maxChannels > 2
+          ? `Channel mode: ${br.maxChannels} discrete output channels available (L, R, Ch 3–Ch ${br.maxChannels}).`
+          : 'Tip: Route e.g. Bass → Right (R) and Treble → Left (L) to test speakers separately from a standard stereo jack.';
+      }
+    }
+
+    if (br.routingMode === 'device') this.renderBandRouterUI(true);
+  }
+
+  renderBandRouterUI(rebuildList = true) {
+    const br = this.bandRouter;
+    const container = document.getElementById('br-bands-list');
+    if (!br || !container) return;
+
+    if (!rebuildList) {
+      // Lightweight update: sync Mute/Solo buttons without destroying focused inputs
+      br.bands.forEach(b => {
+        const sBtn = container.querySelector(`[data-br-solo="${b.id}"]`);
+        const mBtn = container.querySelector(`[data-br-mute="${b.id}"]`);
+        const trimVal = container.querySelector(`[data-br-trim-val="${b.id}"]`);
+        if (sBtn) {
+          sBtn.style.background = b.solo ? 'var(--accent-amber, #ffaa00)' : '';
+          sBtn.style.color = b.solo ? '#000' : '';
+          sBtn.style.borderColor = b.solo ? 'var(--accent-amber, #ffaa00)' : '';
+        }
+        if (mBtn) {
+          mBtn.style.background = b.mute ? 'var(--accent-red, #f85149)' : '';
+          mBtn.style.color = b.mute ? '#fff' : '';
+          mBtn.style.borderColor = b.mute ? 'var(--accent-red, #f85149)' : '';
+        }
+        if (trimVal) trimVal.textContent = `${b.trimDb > 0 ? '+' : ''}${b.trimDb.toFixed(1)} dB`;
+      });
+      return;
+    }
+
+    const esc = (str) => String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+
+    const routeOptionsHtml = (selectedRoute) => {
+      const opts = [
+        ['L', 'Left (L / Ch 1)'],
+        ['R', 'Right (R / Ch 2)'],
+        ['LR', 'L + R (Stereo)']
+      ];
+      for (let ch = 3; ch <= br.maxChannels; ch++) {
+        opts.push([`ch${ch}`, `Output Ch ${ch}`]);
+      }
+      opts.push(['mute', 'Off / Unrouted']);
+      return opts.map(([val, label]) =>
+        `<option value="${val}"${selectedRoute === val ? ' selected' : ''}>${label}</option>`
+      ).join('');
+    };
+
+    const deviceOptionsHtml = (selectedId) => {
+      const list = br.outputDevices.length > 0
+        ? br.outputDevices
+        : [{ deviceId: '', label: 'Default Audio Output' }];
+      return list.map((d, i) => {
+        const id = d.deviceId || '';
+        const label = d.label || `Audio Output ${i + 1}`;
+        return `<option value="${esc(id)}"${selectedId === id ? ' selected' : ''}>${esc(label)}</option>`;
+      }).join('');
+    };
+
+    const canDelete = br.bands.length > 1;
+    container.innerHTML = br.bands.map(b => `
+      <div class="br-band-strip" data-band-id="${b.id}" style="border: 1px solid var(--border-color); border-left: 4px solid ${b.color}; border-radius: 6px; padding: 10px 12px; background: rgba(0,0,0,0.16); display: flex; flex-direction: column; gap: 8px;">
+        <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+          <input type="text" class="br-inp-name" data-id="${b.id}" value="${esc(b.name)}" title="Band name"
+            style="width: 135px; padding: 5px 8px; font-size: 0.82rem; font-weight: 600; color: ${b.color}; background: var(--bg-input, rgba(0,0,0,0.35)); border: 1px solid var(--border-color); border-radius: 4px;">
+
+          <label style="display: flex; align-items: center; gap: 4px; font-size: 0.75rem; color: var(--text-muted);">
+            Min Hz
+            <input type="number" class="br-inp-min mono" data-id="${b.id}" min="20" max="19500" step="10" value="${Math.round(b.minHz)}"
+              style="width: 72px; padding: 4px 6px; font-size: 0.78rem; background: var(--bg-input, rgba(0,0,0,0.35)); color: var(--text-main); border: 1px solid var(--border-color); border-radius: 4px;">
+          </label>
+
+          <label style="display: flex; align-items: center; gap: 4px; font-size: 0.75rem; color: var(--text-muted);">
+            Max Hz
+            <input type="number" class="br-inp-max mono" data-id="${b.id}" min="40" max="20000" step="10" value="${Math.round(b.maxHz)}"
+              style="width: 72px; padding: 4px 6px; font-size: 0.78rem; background: var(--bg-input, rgba(0,0,0,0.35)); color: var(--text-main); border: 1px solid var(--border-color); border-radius: 4px;">
+          </label>
+
+          <label style="display: flex; align-items: center; gap: 4px; font-size: 0.75rem; color: var(--text-muted);">
+            Slope
+            <select class="br-inp-slope" data-id="${b.id}"
+              style="padding: 4px 6px; font-size: 0.76rem; background: var(--bg-input, rgba(0,0,0,0.35)); color: var(--text-main); border: 1px solid var(--border-color); border-radius: 4px;">
+              <option value="12"${b.slope === 12 ? ' selected' : ''}>12 dB/oct</option>
+              <option value="24"${b.slope === 24 ? ' selected' : ''}>24 dB/oct</option>
+              <option value="36"${b.slope === 36 ? ' selected' : ''}>36 dB/oct</option>
+            </select>
+          </label>
+
+          <label style="display: flex; align-items: center; gap: 4px; font-size: 0.75rem; color: var(--text-muted);">
+            ${br.routingMode === 'device' ? 'Device' : 'Route'}
+            ${br.routingMode === 'device'
+              ? `<select class="br-inp-device" data-id="${b.id}" style="max-width: 190px; padding: 4px 6px; font-size: 0.76rem; background: var(--bg-input, rgba(0,0,0,0.35)); color: var(--text-main); border: 1px solid var(--border-color); border-radius: 4px;">${deviceOptionsHtml(b.deviceId)}</select>`
+              : `<select class="br-inp-route" data-id="${b.id}" style="padding: 4px 6px; font-size: 0.76rem; background: var(--bg-input, rgba(0,0,0,0.35)); color: var(--text-main); border: 1px solid var(--border-color); border-radius: 4px;">${routeOptionsHtml(b.route)}</select>`}
+          </label>
+
+          <div style="display: flex; gap: 4px; margin-left: auto; align-items: center;">
+            <button type="button" class="btn btn-preset br-btn-solo" data-br-solo="${b.id}" title="Solo this band"
+              style="padding: 3px 8px; font-size: 0.74rem; font-weight: 700;${b.solo ? ' background: var(--accent-amber, #ffaa00); color: #000; border-color: var(--accent-amber, #ffaa00);' : ''}">S</button>
+            <button type="button" class="btn btn-preset br-btn-mute" data-br-mute="${b.id}" title="Mute this band"
+              style="padding: 3px 8px; font-size: 0.74rem; font-weight: 700;${b.mute ? ' background: var(--accent-red, #f85149); color: #fff; border-color: var(--accent-red, #f85149);' : ''}">M</button>
+            <button type="button" class="btn btn-preset br-btn-del" data-id="${b.id}" title="Remove band"${canDelete ? '' : ' disabled'}
+              style="padding: 3px 8px; font-size: 0.78rem; color: var(--text-muted);">×</button>
+          </div>
+        </div>
+
+        <div style="display: flex; gap: 10px; align-items: center;">
+          <span style="font-size: 0.72rem; color: var(--text-muted); min-width: 32px;">Trim</span>
+          <input type="range" class="br-inp-trim" data-id="${b.id}" min="-24" max="6" step="0.5" value="${b.trimDb}" style="width: 140px; cursor: pointer;">
+          <span class="mono" data-br-trim-val="${b.id}" style="font-size: 0.72rem; color: var(--text-main); min-width: 52px;">${b.trimDb > 0 ? '+' : ''}${b.trimDb.toFixed(1)} dB</span>
+          <div style="flex: 1; height: 8px; background: rgba(255,255,255,0.08); border-radius: 4px; overflow: hidden;">
+            <div id="br-meter-${b.id}" style="height: 100%; width: 0%; background: ${b.color}; transition: width 0.05s linear;"></div>
+          </div>
+          <span id="br-db-${b.id}" class="mono" style="font-size: 0.72rem; color: var(--text-muted); min-width: 50px; text-align: right;">— dB</span>
+        </div>
+      </div>
+    `).join('');
+
+    // Wire strip events
+    container.querySelectorAll('.br-inp-name').forEach(el => {
+      el.addEventListener('input', () => br.updateBand(Number(el.dataset.id), { name: el.value }));
+    });
+    container.querySelectorAll('.br-inp-min').forEach(el => {
+      el.addEventListener('change', () => {
+        const id = Number(el.dataset.id);
+        br.updateBand(id, { minHz: Number(el.value) });
+        const b = br.bands.find(x => x.id === id);
+        if (b) el.value = Math.round(b.minHz);
+      });
+    });
+    container.querySelectorAll('.br-inp-max').forEach(el => {
+      el.addEventListener('change', () => {
+        const id = Number(el.dataset.id);
+        br.updateBand(id, { maxHz: Number(el.value) });
+        const b = br.bands.find(x => x.id === id);
+        if (b) el.value = Math.round(b.maxHz);
+      });
+    });
+    container.querySelectorAll('.br-inp-slope').forEach(el => {
+      el.addEventListener('change', () => br.updateBand(Number(el.dataset.id), { slope: Number(el.value) }));
+    });
+    container.querySelectorAll('.br-inp-route').forEach(el => {
+      el.addEventListener('change', () => br.updateBand(Number(el.dataset.id), { route: el.value }));
+    });
+    container.querySelectorAll('.br-inp-device').forEach(el => {
+      el.addEventListener('change', () => br.updateBand(Number(el.dataset.id), { deviceId: el.value }));
+    });
+    container.querySelectorAll('.br-inp-trim').forEach(el => {
+      el.addEventListener('input', () => br.updateBand(Number(el.dataset.id), { trimDb: Number(el.value) }));
+    });
+    container.querySelectorAll('.br-btn-solo').forEach(el => {
+      el.addEventListener('click', () => {
+        const id = Number(el.dataset.brSolo);
+        const b = br.bands.find(x => x.id === id);
+        if (b) br.updateBand(id, { solo: !b.solo });
+      });
+    });
+    container.querySelectorAll('.br-btn-mute').forEach(el => {
+      el.addEventListener('click', () => {
+        const id = Number(el.dataset.brMute);
+        const b = br.bands.find(x => x.id === id);
+        if (b) br.updateBand(id, { mute: !b.mute });
+      });
+    });
+    container.querySelectorAll('.br-btn-del').forEach(el => {
+      el.addEventListener('click', () => br.removeBand(Number(el.dataset.id)));
+    });
+  }
+
+  updateBandRouterLive() {
+    const br = this.bandRouter;
+    if (!br) return;
+    br.renderSpectrum();
+
+    const levels = br.sampleLevels();
+    br.bands.forEach(b => {
+      const db = levels[b.id] ?? -120;
+      const pct = br.isPlaying ? Math.max(0, Math.min(100, ((db + 60) / 60) * 100)) : 0;
+      const meter = document.getElementById(`br-meter-${b.id}`);
+      const dbEl = document.getElementById(`br-db-${b.id}`);
+      if (meter) meter.style.width = `${pct}%`;
+      if (dbEl) dbEl.textContent = (br.isPlaying && db > -90) ? `${db.toFixed(1)} dB` : '— dB';
+    });
+
+    if (br.sourceType === 'file' && br.isPlaying && !this._brSeeking) {
+      const dur = br.getDuration();
+      const cur = br.getCurrentTime();
+      const seekEl = document.getElementById('br-seek');
+      const timeEl = document.getElementById('br-time');
+      if (seekEl && dur > 0) seekEl.value = String((cur / dur) * 100);
+      if (timeEl && this._brFmtTime) {
+        timeEl.textContent = `${this._brFmtTime(cur)} / ${this._brFmtTime(dur)}`;
+      }
+    }
   }
 
   setupVoiceStudioEventListeners() {
@@ -3529,6 +3968,9 @@ class R4AudioLabApp {
       }
       if (this.currentView === 'voice-studio' && this.voiceStudio) {
         this.updateVoiceStudioLive();
+      }
+      if (this.currentView === 'band-router' && this.bandRouter) {
+        this.updateBandRouterLive();
       }
       if (this.currentView === 'oscilloscope' || this.currentView === 'dashboard') {
         if (this.scope) this.scope.render();

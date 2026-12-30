@@ -65,6 +65,10 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M8 23h8M12 19v4"/></svg>
           Voice Studio
         </a>
+        <a class="nav-item" data-view="band-router">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h10M4 18h16"/><circle cx="17" cy="12" r="2"/><circle cx="8" cy="6" r="2"/><circle cx="14" cy="18" r="2"/></svg>
+          Frequency Band Router
+        </a>
 
         <div class="nav-group-title">Measurements</div>
         <a class="nav-item" data-view="speaker-test">
@@ -1058,6 +1062,86 @@
               <button type="button" id="vs-btn-gate" class="btn btn-preset" style="padding: 5px 10px; font-size: 0.78rem;">Noise Gate (−42 dB)</button>
             </div>
           </div>
+        </div>
+      </section>
+
+      <!-- View: CUSTOM FREQUENCY BAND ROUTER -->
+      <section id="view-band-router" class="view-container">
+        <div class="card" style="margin-bottom: 18px;">
+          <div class="card-header" style="flex-wrap: wrap; gap: 10px;">
+            <div>
+              <span class="card-title" style="font-size: 1.12rem; color: var(--accent-cyan);">Frequency Band Router — Route Any Range to Any Channel</span>
+              <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">
+                Pick a song (or Pink/White noise), create custom <strong>Min Hz – Max Hz</strong> bands, and send each band separately to <strong>L</strong>, <strong>R</strong>, <strong>L+R</strong>, multi-channel outputs, or separate audio devices
+              </div>
+            </div>
+            <span id="br-hw-badge" class="card-badge badge-calibrated">STEREO (L / R)</span>
+          </div>
+
+          <!-- Source & Playback Bar -->
+          <div style="background: rgba(0,0,0,0.22); border: 1px solid var(--border-color); border-radius: 6px; padding: 10px 12px; margin-bottom: 12px;">
+            <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+              <label class="btn btn-cyan" style="cursor: pointer; padding: 6px 12px; font-size: 0.82rem;">
+                📂 Load Song
+                <input type="file" id="br-file-input" accept="audio/*" style="display: none;">
+              </label>
+              <button type="button" id="br-src-pink" class="btn btn-preset" style="padding: 6px 10px; font-size: 0.8rem;">Pink Noise</button>
+              <button type="button" id="br-src-white" class="btn btn-preset" style="padding: 6px 10px; font-size: 0.8rem;">White Noise</button>
+              <button type="button" id="br-btn-play" class="btn btn-primary" style="padding: 6px 16px; font-size: 0.84rem;">▶ Play</button>
+              <label style="display: flex; align-items: center; gap: 5px; font-size: 0.78rem; color: var(--text-muted); cursor: pointer;">
+                <input type="checkbox" id="br-loop" checked> Loop
+              </label>
+              <label style="display: flex; align-items: center; gap: 5px; font-size: 0.78rem; color: var(--text-muted); cursor: pointer;" title="Mix stereo song to mono before splitting so both L and R receive full program content">
+                <input type="checkbox" id="br-mono" checked> Mono Sum
+              </label>
+              <label style="display: flex; align-items: center; gap: 5px; font-size: 0.78rem; color: var(--accent-green-bright); cursor: pointer;">
+                <input type="checkbox" id="br-limiter" checked> Limiter
+              </label>
+              <div style="display: flex; align-items: center; gap: 6px; margin-left: auto;">
+                <span style="font-size: 0.76rem; color: var(--text-muted);">Master:</span>
+                <input type="range" id="br-master-vol" min="0" max="100" value="60" style="width: 95px; cursor: pointer;">
+                <span id="br-master-vol-val" class="mono" style="font-size: 0.74rem; color: var(--accent-cyan); width: 34px;">60%</span>
+              </div>
+            </div>
+            <div style="display: flex; align-items: center; gap: 10px; margin-top: 8px;">
+              <span id="br-track-name" style="font-size: 0.78rem; color: var(--text-muted); min-width: 170px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">No song loaded — pick a song or Pink Noise</span>
+              <input type="range" id="br-seek" min="0" max="100" value="0" step="0.1" style="flex: 1; cursor: pointer;">
+              <span id="br-time" class="mono" style="font-size: 0.74rem; color: var(--text-muted);">0:00 / 0:00</span>
+            </div>
+          </div>
+
+          <!-- Live Spectrum + Colored Band Map -->
+          <div class="canvas-container" style="height: 230px; margin-bottom: 12px;">
+            <canvas id="br-spectrum-canvas"></canvas>
+          </div>
+
+          <!-- Quick Presets + Routing Mode + Add Band -->
+          <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
+            <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center;">
+              <span style="font-size: 0.76rem; color: var(--text-muted);">Presets:</span>
+              <button type="button" class="btn btn-preset br-preset-btn" data-preset="two_way" style="padding: 3px 8px; font-size: 0.74rem;">2-Way (L/R)</button>
+              <button type="button" class="btn btn-preset br-preset-btn" data-preset="three_way" style="padding: 3px 8px; font-size: 0.74rem;">3-Way (Bass/Mid/High)</button>
+              <button type="button" class="btn btn-preset br-preset-btn" data-preset="vocal" style="padding: 3px 8px; font-size: 0.74rem;">Vocal Only (300–3.4k)</button>
+              <button type="button" class="btn btn-preset br-preset-btn" data-preset="sub_only" style="padding: 3px 8px; font-size: 0.74rem;">Sub-Bass Only (20–120)</button>
+              <button type="button" class="btn btn-preset br-preset-btn" data-preset="four_band" style="padding: 3px 8px; font-size: 0.74rem;">4-Band Split</button>
+            </div>
+            <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center;">
+              <button type="button" id="br-mode-channel" class="btn btn-preset" style="padding: 4px 9px; font-size: 0.74rem; border-color: var(--accent-cyan); color: var(--accent-cyan);">Channel (L/R/Multi)</button>
+              <button type="button" id="br-mode-device" class="btn btn-preset" style="padding: 4px 9px; font-size: 0.74rem;">Output Sockets</button>
+              <button type="button" id="br-btn-refresh-out" class="btn btn-preset" style="padding: 4px 8px; font-size: 0.74rem;" title="Refresh audio outputs">↻</button>
+              <button type="button" id="br-btn-add-band" class="btn btn-cyan" style="padding: 4px 11px; font-size: 0.78rem; font-weight: 600;">+ Add Band</button>
+            </div>
+          </div>
+          <div id="br-mode-hint" style="font-size: 0.73rem; color: var(--text-muted); margin-top: 6px;"></div>
+        </div>
+
+        <!-- Custom Band Strips Container (rendered dynamically) -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Active Frequency Bands &amp; Channel Routing</span>
+            <span class="card-badge badge-realtime">LIVE FILTERING</span>
+          </div>
+          <div id="br-bands-list" style="display: flex; flex-direction: column; gap: 10px;"></div>
         </div>
       </section>
 
