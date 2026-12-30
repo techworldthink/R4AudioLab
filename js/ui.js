@@ -21,6 +21,7 @@ import { CrossoverDesigner } from './crossover-designer.js';
 import { CrossoverRouter } from './crossover-router.js';
 import { BoxDesigner, suggestDriverDimsMm } from './box-designer.js';
 import { Box3DRenderer } from './box-3d-renderer.js';
+import { VoiceStudio } from './voice-studio.js';
 
 class R4AudioLabApp {
   constructor() {
@@ -39,6 +40,7 @@ class R4AudioLabApp {
     this.xoverRouter = null;
     this.boxDesigner = null;
     this.box3D = null;
+    this.voiceStudio = null;
 
     this.currentView = 'dashboard';
     this.animationFrameId = null;
@@ -249,6 +251,9 @@ class R4AudioLabApp {
       if (this.box3D) setTimeout(() => this.box3D.setActive(true), 50);
     } else if (this.box3D) {
       this.box3D.setActive(false);
+    }
+    if (viewName === 'voice-studio' && this.voiceStudio) {
+      setTimeout(() => this.voiceStudio.resizeCanvas(), 50);
     }
     if (viewName !== 'speaker-test' && this.speakerTest && this.speakerTest.isPlaying) {
       this.speakerTest.stopTone();
@@ -473,6 +478,12 @@ class R4AudioLabApp {
     this.boxDesigner.initCanvas2D('box-2d-canvas');
     this.box3D.init('box-3d-canvas');
     this.renderBoxDesignerUI();
+
+    // Voice Studio (Recorder, Timeline Editor & Pure-JS FFT Noise Remover)
+    this.voiceStudio = new VoiceStudio();
+    this.voiceStudio.onChange = () => this.renderVoiceStudioUI();
+    this.voiceStudio.initCanvas('vs-timeline-canvas');
+    this.renderVoiceStudioUI();
   }
 
   async populateDeviceList() {
@@ -1897,6 +1908,198 @@ class R4AudioLabApp {
 
     // --- Speaker Box / Enclosure 2D & 3D Designer ---
     this.setupBoxDesignerEventListeners();
+
+    // --- Voice Studio (Recorder, Timeline Editor & Noise Remover) ---
+    this.setupVoiceStudioEventListeners();
+  }
+
+  setupVoiceStudioEventListeners() {
+    const vs = () => this.voiceStudio;
+    const selectedDeviceId = () => document.getElementById('input-device-select')?.value || null;
+
+    const startRec = async (mode) => {
+      if (!vs()) return;
+      try {
+        await vs().startRecording(mode, selectedDeviceId());
+      } catch (err) {
+        alert('Could not access microphone: ' + err.message);
+      }
+    };
+
+    document.getElementById('vs-btn-record')?.addEventListener('click', () => startRec('append'));
+    document.getElementById('vs-btn-insert-rec')?.addEventListener('click', () => startRec('insert'));
+    document.getElementById('vs-btn-pause-rec')?.addEventListener('click', () => vs()?.togglePauseRecording());
+    document.getElementById('vs-btn-stop-rec')?.addEventListener('click', () => {
+      if (!vs()) return;
+      if (vs().isRecording) vs().stopRecording();
+      else vs().stopPlayback();
+    });
+
+    document.getElementById('vs-btn-play')?.addEventListener('click', () => {
+      if (!vs()) return;
+      if (vs().isPlaying) vs().stopPlayback();
+      else vs().play(false);
+    });
+    document.getElementById('vs-btn-play-sel')?.addEventListener('click', () => vs()?.play(true));
+    document.getElementById('vs-loop-sel')?.addEventListener('change', e => {
+      if (vs()) vs().loopSelection = e.target.checked;
+    });
+    document.getElementById('vs-browser-ns')?.addEventListener('change', e => {
+      if (vs()) vs().browserNoiseCancel = e.target.checked;
+    });
+
+    // Editing buttons
+    document.getElementById('vs-btn-cut')?.addEventListener('click', () => vs()?.deleteSelection());
+    document.getElementById('vs-btn-trim')?.addEventListener('click', () => vs()?.trimToSelection());
+    document.getElementById('vs-btn-silence')?.addEventListener('click', () => vs()?.silenceSelection());
+    document.getElementById('vs-btn-pauses')?.addEventListener('click', () => vs()?.removeLongPauses());
+    document.getElementById('vs-btn-undo')?.addEventListener('click', () => vs()?.undo());
+    document.getElementById('vs-btn-redo')?.addEventListener('click', () => vs()?.redo());
+    document.getElementById('vs-btn-norm')?.addEventListener('click', () => vs()?.normalize(-1.0));
+    document.getElementById('vs-btn-clear')?.addEventListener('click', () => vs()?.clearAll());
+
+    // Noise Reduction & DSP
+    const nrSlider = document.getElementById('vs-nr-strength');
+    const nrVal = document.getElementById('vs-nr-strength-val');
+    nrSlider?.addEventListener('input', () => { if (nrVal) nrVal.textContent = `${nrSlider.value}%`; });
+    document.getElementById('vs-btn-learn-noise')?.addEventListener('click', () => vs()?.learnNoiseProfile());
+    document.getElementById('vs-btn-reduce-noise')?.addEventListener('click', () => {
+      const strength = parseInt(nrSlider?.value || '70', 10);
+      vs()?.reduceNoise(strength);
+    });
+    document.getElementById('vs-btn-hp80')?.addEventListener('click', () => vs()?.applyHighPass80Hz());
+    document.getElementById('vs-btn-gate')?.addEventListener('click', () => vs()?.applyNoiseGate(-42));
+
+    // Import & Export
+    const fileIn = document.getElementById('vs-file-input');
+    fileIn?.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file || !vs()) return;
+      try {
+        await vs().importAudioFile(file);
+      } catch (err) {
+        alert('Could not decode audio file: ' + err.message);
+      }
+      fileIn.value = '';
+    });
+    document.getElementById('vs-btn-export')?.addEventListener('click', () => vs()?.exportWav(false));
+    document.getElementById('vs-btn-export-sel')?.addEventListener('click', () => vs()?.exportWav(true));
+
+    // Zoom & Pan
+    document.querySelectorAll('.vs-zoom-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (!vs()) return;
+        vs().zoom = parseFloat(btn.dataset.zoom) || 1;
+        if (vs().zoom === 1) {
+          vs().panRatio = 0;
+          const pan = document.getElementById('vs-pan-slider');
+          if (pan) pan.value = 0;
+        }
+        vs().renderTimeline();
+      });
+    });
+    document.getElementById('vs-pan-slider')?.addEventListener('input', e => {
+      if (!vs()) return;
+      vs().panRatio = parseFloat(e.target.value) / 100;
+      vs().renderTimeline();
+    });
+
+    // Keyboard shortcuts when Voice Studio tab is active
+    document.addEventListener('keydown', (e) => {
+      if (this.currentView !== 'voice-studio' || !vs()) return;
+      const tag = (e.target?.tagName || '').toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target?.isContentEditable) return;
+
+      const mod = e.ctrlKey || e.metaKey;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (vs().isRecording) vs().stopRecording();
+        else if (vs().isPlaying) vs().stopPlayback();
+        else vs().play(false);
+      } else if (e.key === 'Delete' || e.key === 'Backspace') {
+        if (vs()._getSelectionBounds()) {
+          e.preventDefault();
+          vs().deleteSelection();
+        }
+      } else if (mod && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) vs().redo(); else vs().undo();
+      } else if (mod && e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        vs().redo();
+      }
+    });
+  }
+
+  renderVoiceStudioUI() {
+    const vs = this.voiceStudio;
+    if (!vs) return;
+
+    const btnRec = document.getElementById('vs-btn-record');
+    const btnIns = document.getElementById('vs-btn-insert-rec');
+    const btnPause = document.getElementById('vs-btn-pause-rec');
+    const btnStop = document.getElementById('vs-btn-stop-rec');
+    const btnPlay = document.getElementById('vs-btn-play');
+    const btnUndo = document.getElementById('vs-btn-undo');
+    const btnRedo = document.getElementById('vs-btn-redo');
+    const statusEl = document.getElementById('vs-status');
+    const selEl = document.getElementById('vs-sel-info');
+    const timeEl = document.getElementById('vs-time-info');
+    const noiseBadge = document.getElementById('vs-noise-badge');
+
+    if (btnRec) {
+      btnRec.disabled = vs.isRecording;
+      btnRec.textContent = vs.samples.length > 0 ? '⏺ Append Rec' : '⏺ Record';
+    }
+    if (btnIns) btnIns.disabled = vs.isRecording || vs.samples.length === 0;
+    if (btnPause) {
+      btnPause.disabled = !vs.isRecording;
+      btnPause.textContent = vs.isPaused ? '▶ Resume' : '⏸ Pause';
+    }
+    if (btnStop) btnStop.disabled = !vs.isRecording && !vs.isPlaying;
+    if (btnPlay) btnPlay.textContent = vs.isPlaying ? '⏸ Stop' : '▶ Play';
+    if (btnUndo) btnUndo.disabled = vs.undoStack.length === 0;
+    if (btnRedo) btnRedo.disabled = vs.redoStack.length === 0;
+    if (statusEl) statusEl.textContent = vs.lastStatus;
+
+    if (noiseBadge) {
+      noiseBadge.className = vs.noiseProfile ? 'card-badge badge-calibrated' : 'card-badge badge-estimated';
+      noiseBadge.textContent = vs.noiseProfile ? 'PROFILE READY' : 'NO PROFILE';
+    }
+
+    const sel = vs._getSelectionBounds();
+    if (selEl) {
+      selEl.textContent = sel
+        ? `Selected: ${vs._fmtTime(sel.start)} → ${vs._fmtTime(sel.end)} (${vs._fmtTime(sel.end - sel.start)})`
+        : 'Tip: Click to move playhead • Drag across waveform to select a region';
+    }
+    if (timeEl) {
+      const ph = vs.isPlaying ? vs.getLivePlayheadSample() : vs.playheadSample;
+      timeEl.textContent = `${vs._fmtTime(ph)} / ${vs._fmtTime(vs.samples.length)}`;
+    }
+  }
+
+  updateVoiceStudioLive() {
+    const vs = this.voiceStudio;
+    if (!vs) return;
+    if (vs.isRecording) {
+      const db = vs.sampleMicLevel();
+      const pct = Math.max(0, Math.min(100, ((db + 60) / 60) * 100));
+      const meter = document.getElementById('vs-mic-meter');
+      const dbEl = document.getElementById('vs-mic-db');
+      if (meter) meter.style.width = `${pct}%`;
+      if (dbEl) dbEl.textContent = db > -90 ? `${db.toFixed(0)}dB` : '—';
+      vs.renderTimeline();
+    } else if (vs.isPlaying) {
+      vs.renderTimeline();
+      const timeEl = document.getElementById('vs-time-info');
+      if (timeEl) timeEl.textContent = `${vs._fmtTime(vs.getLivePlayheadSample())} / ${vs._fmtTime(vs.samples.length)}`;
+    } else {
+      const meter = document.getElementById('vs-mic-meter');
+      const dbEl = document.getElementById('vs-mic-db');
+      if (meter) meter.style.width = '0%';
+      if (dbEl) dbEl.textContent = '—';
+    }
   }
 
   setupBoxDesignerEventListeners() {
@@ -3323,6 +3526,9 @@ class R4AudioLabApp {
       }
       if (this.currentView === 'crossover-designer' && this.xoverRouter) {
         this.updateCrossoverMeters();
+      }
+      if (this.currentView === 'voice-studio' && this.voiceStudio) {
+        this.updateVoiceStudioLive();
       }
       if (this.currentView === 'oscilloscope' || this.currentView === 'dashboard') {
         if (this.scope) this.scope.render();

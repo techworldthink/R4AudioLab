@@ -61,6 +61,10 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20V10M18 20V4M6 20v-4"/></svg>
           FFT Analyzer
         </a>
+        <a class="nav-item" data-view="voice-studio">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M8 23h8M12 19v4"/></svg>
+          Voice Studio
+        </a>
 
         <div class="nav-group-title">Measurements</div>
         <a class="nav-item" data-view="speaker-test">
@@ -934,6 +938,125 @@
           </div>
           <div class="canvas-container" style="height: 420px;">
             <canvas id="fft-canvas-main"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <!-- View: VOICE STUDIO (RECORDER, TIMELINE EDITOR & NOISE REMOVER) -->
+      <section id="view-voice-studio" class="view-container">
+        <div class="card" style="margin-bottom: 18px;">
+          <div class="card-header" style="flex-wrap: wrap; gap: 10px;">
+            <div>
+              <span class="card-title" style="font-size: 1.12rem; color: var(--accent-cyan);">Voice Studio — Live Record, Edit &amp; Noise Remover</span>
+              <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">
+                100% local in your browser (GitHub Pages safe, zero uploads) — record with pause/resume, cut parts, punch-in new voice, and remove background noise
+              </div>
+            </div>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+              <label class="btn btn-preset" style="cursor: pointer; padding: 6px 12px; font-size: 0.8rem;">
+                📂 Import Audio
+                <input type="file" id="vs-file-input" accept="audio/*" style="display: none;">
+              </label>
+              <button type="button" id="vs-btn-export" class="btn btn-cyan" style="padding: 6px 12px; font-size: 0.8rem;">💾 Export .WAV</button>
+              <button type="button" id="vs-btn-export-sel" class="btn btn-preset" style="padding: 6px 10px; font-size: 0.8rem;" title="Export highlighted selection only">Export Selection</button>
+            </div>
+          </div>
+
+          <!-- Transport & Recording Bar -->
+          <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center; background: rgba(0,0,0,0.22); border: 1px solid var(--border-color); border-radius: 6px; padding: 10px 12px; margin-bottom: 12px;">
+            <button type="button" id="vs-btn-record" class="btn btn-danger" style="padding: 6px 14px; font-size: 0.84rem; font-weight: 600;">⏺ Record</button>
+            <button type="button" id="vs-btn-insert-rec" class="btn btn-preset" style="padding: 6px 11px; font-size: 0.8rem;" title="Record new voice at playhead cursor (or replace highlighted selection)">⏺ Insert at Cursor</button>
+            <button type="button" id="vs-btn-pause-rec" class="btn btn-preset" style="padding: 6px 11px; font-size: 0.8rem;" disabled>⏸ Pause</button>
+            <button type="button" id="vs-btn-stop-rec" class="btn btn-preset" style="padding: 6px 11px; font-size: 0.8rem;" disabled>■ Stop</button>
+            <span style="width: 1px; height: 22px; background: var(--border-color); margin: 0 2px;"></span>
+            <button type="button" id="vs-btn-play" class="btn btn-primary" style="padding: 6px 14px; font-size: 0.84rem;">▶ Play</button>
+            <button type="button" id="vs-btn-play-sel" class="btn btn-preset" style="padding: 6px 10px; font-size: 0.8rem;">Play Selection</button>
+            <label style="display: flex; align-items: center; gap: 5px; font-size: 0.78rem; color: var(--text-muted); cursor: pointer;">
+              <input type="checkbox" id="vs-loop-sel"> Loop
+            </label>
+            <label style="display: flex; align-items: center; gap: 5px; font-size: 0.78rem; color: var(--text-muted); cursor: pointer; margin-left: auto;" title="Enable Chrome's built-in echo cancellation & noise suppression during recording">
+              <input type="checkbox" id="vs-browser-ns"> Mic Live Noise Cancel
+            </label>
+          </div>
+
+          <!-- Live Mic Level Meter & Status -->
+          <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 10px; flex-wrap: wrap;">
+            <div style="display: flex; align-items: center; gap: 6px; min-width: 190px;">
+              <span style="font-size: 0.74rem; color: var(--text-muted);">Mic:</span>
+              <div class="meter-bar" style="flex: 1; margin: 0; height: 8px;"><div id="vs-mic-meter" class="meter-fill" style="width: 0%;"></div></div>
+              <span id="vs-mic-db" class="mono" style="font-size: 0.72rem; color: var(--text-muted); width: 48px; text-align: right;">—</span>
+            </div>
+            <div id="vs-status" style="font-size: 0.78rem; color: var(--accent-cyan); flex: 1;">Ready — click Record to start capturing voice.</div>
+            <div id="vs-time-info" class="mono" style="font-size: 0.76rem; color: var(--text-muted);">0:00.00 / 0:00.00</div>
+          </div>
+
+          <!-- Interactive Timeline Canvas -->
+          <div class="canvas-container" style="height: 210px; cursor: crosshair;">
+            <canvas id="vs-timeline-canvas"></canvas>
+          </div>
+
+          <!-- Zoom, Pan & Selection Readout -->
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; flex-wrap: wrap; font-size: 0.75rem; color: var(--text-muted);">
+            <span id="vs-sel-info" class="mono">Tip: Click to move playhead • Drag across waveform to select a region</span>
+            <div style="display: flex; align-items: center; gap: 6px;">
+              <span>Zoom:</span>
+              <button type="button" class="btn btn-preset vs-zoom-btn" data-zoom="1" style="padding: 2px 7px; font-size: 0.72rem;">Fit</button>
+              <button type="button" class="btn btn-preset vs-zoom-btn" data-zoom="2" style="padding: 2px 7px; font-size: 0.72rem;">2×</button>
+              <button type="button" class="btn btn-preset vs-zoom-btn" data-zoom="4" style="padding: 2px 7px; font-size: 0.72rem;">4×</button>
+              <button type="button" class="btn btn-preset vs-zoom-btn" data-zoom="8" style="padding: 2px 7px; font-size: 0.72rem;">8×</button>
+              <span style="margin-left: 6px;">Pan:</span>
+              <input type="range" id="vs-pan-slider" min="0" max="100" value="0" style="width: 90px; cursor: pointer;">
+            </div>
+          </div>
+        </div>
+
+        <!-- Edit Tools + Noise Reduction Panel -->
+        <div class="grid-2" style="margin-bottom: 18px;">
+          <!-- Timeline Edit Tools -->
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title">Edit &amp; Arrange</span>
+              <span class="card-badge badge-calibrated">UNDOABLE</span>
+            </div>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px;">
+              <button type="button" id="vs-btn-cut" class="btn btn-danger" style="padding: 6px 12px; font-size: 0.8rem;" title="Delete selected region (Delete / Backspace)">✂ Cut / Delete Selection</button>
+              <button type="button" id="vs-btn-trim" class="btn btn-preset" style="padding: 6px 12px; font-size: 0.8rem;">⇿ Trim to Selection</button>
+              <button type="button" id="vs-btn-silence" class="btn btn-preset" style="padding: 6px 12px; font-size: 0.8rem;">🔇 Silence Selection</button>
+              <button type="button" id="vs-btn-pauses" class="btn btn-preset" style="padding: 6px 12px; font-size: 0.8rem;" title="Automatically shorten pauses longer than 0.8s">⚡ Remove Long Pauses</button>
+            </div>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+              <button type="button" id="vs-btn-undo" class="btn btn-preset" style="padding: 5px 11px; font-size: 0.78rem;">↩ Undo</button>
+              <button type="button" id="vs-btn-redo" class="btn btn-preset" style="padding: 5px 11px; font-size: 0.78rem;">↪ Redo</button>
+              <button type="button" id="vs-btn-norm" class="btn btn-preset" style="padding: 5px 11px; font-size: 0.78rem;">Normalize (−1 dB)</button>
+              <button type="button" id="vs-btn-clear" class="btn btn-preset" style="padding: 5px 11px; font-size: 0.78rem; margin-left: auto;">🗑 Clear Clip</button>
+            </div>
+            <div style="font-size: 0.74rem; color: var(--text-muted); margin-top: 10px; line-height: 1.5;">
+              Shortcuts: <code>Space</code> play/stop • <code>Delete</code> cut selection • <code>Ctrl+Z</code> undo • <code>Ctrl+Y</code> redo. Every cut adds a smooth 8 ms fade so there are no clicks or pops.
+            </div>
+          </div>
+
+          <!-- Noise Removal & Cleanup -->
+          <div class="card" style="border-left: 4px solid var(--accent-purple);">
+            <div class="card-header">
+              <span class="card-title" style="color: var(--accent-purple);">Background Noise Removal (Pure JS FFT)</span>
+              <span id="vs-noise-badge" class="card-badge badge-estimated">NO PROFILE</span>
+            </div>
+            <div style="font-size: 0.78rem; color: var(--text-muted); margin-bottom: 10px; line-height: 1.45;">
+              <strong>2-Step Clean:</strong> (1) Highlight ~0.5–1 s of quiet room/fan noise and click <strong>Learn Noise</strong>. (2) Select where to clean (or clear selection for the full clip) and click <strong>Reduce Noise</strong>.
+            </div>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px;">
+              <button type="button" id="vs-btn-learn-noise" class="btn btn-preset" style="padding: 6px 11px; font-size: 0.8rem; border-color: var(--accent-cyan); color: var(--accent-cyan);">1. Learn Noise</button>
+              <button type="button" id="vs-btn-reduce-noise" class="btn btn-primary" style="padding: 6px 12px; font-size: 0.8rem; background-color: var(--accent-purple);">2. Reduce Noise</button>
+              <div style="display: flex; align-items: center; gap: 6px; margin-left: auto;">
+                <span style="font-size: 0.74rem; color: var(--text-muted);">Strength:</span>
+                <input type="range" id="vs-nr-strength" min="10" max="100" value="70" style="width: 90px; cursor: pointer;">
+                <span id="vs-nr-strength-val" class="mono" style="font-size: 0.74rem; width: 34px;">70%</span>
+              </div>
+            </div>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+              <button type="button" id="vs-btn-hp80" class="btn btn-preset" style="padding: 5px 10px; font-size: 0.78rem;">High-Pass 80 Hz (Hum/Rumble)</button>
+              <button type="button" id="vs-btn-gate" class="btn btn-preset" style="padding: 5px 10px; font-size: 0.78rem;">Noise Gate (−42 dB)</button>
+            </div>
           </div>
         </div>
       </section>
