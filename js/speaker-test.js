@@ -381,6 +381,154 @@ export class SpeakerTestAnalyzer {
 
   clearCurve() {
     this.recordedCurve = [];
+    this.lastInference = null;
+  }
+
+  /**
+   * Analyze recordedCurve and produce plain-English acoustic roll-off & issue inference
+   */
+  analyzeSweepCurve() {
+    const pts = (this.recordedCurve || []).filter(p => Number.isFinite(p.recDb));
+    if (pts.length < 8) {
+      return { ok: false, message: 'Run a sweep first to generate an acoustic diagnostic report.' };
+    }
+
+    const maxRec = Math.max(...pts.map(p => p.recDb));
+    if (maxRec < -75) {
+      return {
+        ok: false,
+        message: 'Signal too quiet (peak < −75 dBFS). Make sure speaker volume is up and your physical microphone is connected (not a Monitor loopback).'
+      };
+    }
+
+    const minF = pts[0].freq;
+    const maxF = pts[pts.length - 1].freq;
+
+    // Median reference level (use 300–3000 Hz midband when present, else full sweep)
+    const refSlice = pts.filter(p => p.freq >= 300 && p.freq <= 3000);
+    const refSource = refSlice.length >= 6 ? refSlice : pts;
+    const sortedRef = refSource.map(p => p.recDb).sort((a, b) => a - b);
+    const refDb = sortedRef[Math.floor(sortedRef.length / 2)];
+
+    const rel = pts.map(p => ({ freq: p.freq, db: p.recDb - refDb, rawDb: p.recDb }));
+
+    // Find outer -3 dB and -6 dB usable roll-off edges (ignores narrow midband notches)
+    const findBounds = (threshDb) => {
+      let lowF = rel[0].freq;
+      for (let i = 0; i < rel.length; i++) {
+        if (rel[i].db >= threshDb) { lowF = rel[i].freq; break; }
+      }
+      let highF = rel[rel.length - 1].freq;
+      for (let i = rel.length - 1; i >= 0; i--) {
+        if (rel[i].db >= threshDb) { highF = rel[i].freq; break; }
+      }
+      return { lowF, highF };
+    };
+
+    const b3 = findBounds(-3.0);
+    const b6 = findBounds(-6.0);
+
+    // Group contiguous peak / dip regions
+    const groupRegions = (predicate, kind) => {
+      const regions = [];
+      let cur = null;
+      for (const p of rel) {
+        if (predicate(p)) {
+          if (!cur) cur = { kind, fStart: p.freq, fEnd: p.freq, extremeDb: p.db, extremeFreq: p.freq, count: 1 };
+          else {
+            cur.fEnd = p.freq;
+            cur.count++;
+            if ((kind === 'peak' && p.db > cur.extremeDb) || (kind === 'dip' && p.db < cur.extremeDb)) {
+              cur.extremeDb = p.db;
+              cur.extremeFreq = p.freq;
+            }
+          }
+        } else if (cur) {
+          if (cur.count >= 2 || Math.abs(cur.extremeDb) >= 5.5) regions.push(cur);
+          cur = null;
+        }
+      }
+      if (cur && (cur.count >= 2 || Math.abs(cur.extremeDb) >= 5.5)) regions.push(cur);
+      return regions;
+    };
+
+    const peaks = groupRegions(p => p.db >= 3.5, 'peak');
+    const dips  = groupRegions(p => p.db <= -4.0, 'dip');
+
+    const explainIssue = (r) => {
+      const fc = r.extremeFreq;
+      if (r.kind === 'peak') {
+        if (fc < 180)  return 'Boomy bass bump — possible cabinet tuning hump or room standing wave.';
+        if (fc < 800)  return 'Boxy / muddy low-mid resonance — try adding internal polyester damping.';
+        if (fc < 2500) return 'Forward / shouty midrange — check baffle diffraction or internal reflections.';
+        if (fc < 8000) return 'Sharp upper-mid peak — likely woofer cone breakup or bright tweeter glare (good reason to cross below this).';
+        return 'Bright / sibilant high-frequency peak — tweeter resonance or mic tip-up.';
+      }
+      if (fc < 80)   return 'Low-end roll-off below enclosure/driver bass limit (or built-in mic bass drop).';
+      if (fc < 500)  return 'Weak bass / low-mid dip — often desk/wall reflection cancellation or baffle-step loss.';
+      if (fc < 5000) return 'Noticeable dip — possible crossover hole, inverted driver polarity, or room reflection notch.';
+      return 'High-frequency roll-off — natural woofer/tweeter limit, off-axis beaming, or uncalibrated mic top-end drop.';
+    };
+
+    const fmtF = (f) => f >= 1000 ? `${(f / 1000).toFixed(f >= 10000 ? 1 : 2)} kHz` : `${Math.round(f)} Hz`;
+    const issues = [...peaks, ...dips]
+      .sort((a, b) => Math.abs(b.extremeDb) - Math.abs(a.extremeDb))
+      .slice(0, 6)
+      .map(r => ({
+        kind: r.kind,
+        range: r.fStart === r.fEnd ? fmtF(r.fStart) : `${fmtF(r.fStart)} – ${fmtF(r.fEnd)}`,
+        extremeDb: Math.round(r.extremeDb * 10) / 10,
+        extremeFreq: fmtF(r.extremeFreq),
+        hint: explainIssue(r)
+      }));
+
+    // 6-band musical breakdown
+    const bandDefs = [
+      { name: 'Sub-Bass', min: 20,   max: 60 },
+      { name: 'Bass',     min: 60,   max: 250 },
+      { name: 'Low-Mid',  min: 250,  max: 800 },
+      { name: 'Midrange', min: 800,  max: 2500 },
+      { name: 'Presence', min: 2500, max: 6000 },
+      { name: 'Treble',   min: 6000, max: 20000 }
+    ];
+    const bands = bandDefs.map(b => {
+      const slice = rel.filter(p => p.freq >= b.min && p.freq < b.max);
+      if (slice.length === 0) return null;
+      const avg = slice.reduce((a, p) => a + p.db, 0) / slice.length;
+      let status = 'FLAT', color = 'var(--accent-green-bright)';
+      if (avg >= 3.0)  { status = 'BOOST / PEAK'; color = 'var(--accent-amber)'; }
+      if (avg <= -3.5) { status = 'WEAK / DIP';   color = 'var(--accent-amber)'; }
+      if (avg <= -8.0) { status = 'ROLL-OFF';     color = 'var(--accent-red)'; }
+      return { name: b.name, range: `${fmtF(b.min)}–${fmtF(b.max)}`, avgDb: Math.round(avg * 10) / 10, status, color };
+    }).filter(Boolean);
+
+    // Overall flatness inside usable -6 dB band
+    const usable = rel.filter(p => p.freq >= b6.lowF && p.freq <= b6.highF);
+    const maxDev = usable.length ? Math.max(...usable.map(p => Math.abs(p.db))) : 0;
+    let rating = 'EXCELLENT', ratingColor = 'var(--accent-green-bright)';
+    if (maxDev > 3.5) { rating = 'GOOD'; ratingColor = 'var(--accent-cyan)'; }
+    if (maxDev > 6.0) { rating = 'FAIR (NEEDS TUNING)'; ratingColor = 'var(--accent-amber)'; }
+    if (maxDev > 10.0) { rating = 'UNEVEN'; ratingColor = 'var(--accent-red)'; }
+
+    const lowSignalWarning = refDb < -68
+      ? `Captured level is very quiet (ref ${refDb.toFixed(1)} dBFS, near room noise floor). Raise speaker volume or move mic closer to the driver for accurate results.`
+      : null;
+
+    const result = {
+      ok: true,
+      mode: this.inputMode,
+      refDb: Math.round(refDb * 10) / 10,
+      lowSignalWarning,
+      b3: { lowF: fmtF(b3.lowF), highF: fmtF(b3.highF) },
+      b6: { lowF: fmtF(b6.lowF), highF: fmtF(b6.highF) },
+      flatnessDb: Math.round(maxDev * 10) / 10,
+      rating,
+      ratingColor,
+      bands,
+      issues
+    };
+    this.lastInference = result;
+    return result;
   }
 
   // ─── Speaker Response Simulation ─────────────────────────────────────────────
@@ -821,7 +969,27 @@ export class SpeakerTestAnalyzer {
     const minF = 20, maxF = 20000;
     const logMin = Math.log10(minF);
     const logMax = Math.log10(maxF);
-    const minDb  = -60, maxDb = 10;
+
+    // Auto-normalize Graph 3 to the recorded curve's midband median so quiet real-mic
+    // sweeps (e.g. -80 to -95 dBFS) never flatten against a fixed -60 dB floor!
+    let plotMode = 'fixed';
+    let refDb = 0;
+    let minDb = -60, maxDb = 10;
+
+    if (this.recordedCurve.length >= 2) {
+      const refSlice = this.recordedCurve.filter(p => p.freq >= 300 && p.freq <= 3000);
+      const src = refSlice.length >= 4 ? refSlice : this.recordedCurve;
+      const sorted = src.map(p => p.recDb).sort((a, b) => a - b);
+      refDb = sorted[Math.floor(sorted.length / 2)];
+
+      const relVals = this.recordedCurve.map(p => p.recDb - refDb);
+      const lowest = Math.min(...relVals);
+      const highest = Math.max(...relVals);
+
+      plotMode = 'relative';
+      maxDb = Math.max(12, Math.ceil((highest + 3) / 5) * 5);
+      minDb = Math.min(-30, Math.floor((lowest - 3) / 5) * 5);
+    }
 
     const freqToX = f => ((Math.log10(f) - logMin) / (logMax - logMin)) * (w - 60) + 40;
     const dbToY   = db => h - 25 - ((db - minDb) / (maxDb - minDb)) * (h - 45);
@@ -839,15 +1007,16 @@ export class SpeakerTestAnalyzer {
       ctx.textAlign = 'center';
       ctx.fillText(f >= 1000 ? (f / 1000) + 'k' : f, x, h - 10);
     });
-    [-50, -40, -30, -20, -10, 0].forEach(db => {
+    const dbStep = (maxDb - minDb) > 55 ? 10 : 5;
+    for (let db = Math.ceil(minDb / dbStep) * dbStep; db <= maxDb; db += dbStep) {
       const y = dbToY(db);
       ctx.moveTo(40, y);
       ctx.lineTo(w - 20, y);
       ctx.fillStyle = '#484f58';
       ctx.font      = '9px JetBrains Mono, monospace';
       ctx.textAlign = 'right';
-      ctx.fillText(db + 'dB', 36, y + 3);
-    });
+      ctx.fillText(`${db > 0 ? '+' : ''}${db}dB`, 36, y + 3);
+    }
     ctx.stroke();
 
     // 0 dB reference line
@@ -864,7 +1033,12 @@ export class SpeakerTestAnalyzer {
     ctx.fillStyle = '#00f0ff';
     ctx.font      = '10px Inter, sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillText('--- Source Reference (Flat 0dB)', 50, 25);
+    ctx.fillText(
+      plotMode === 'relative'
+        ? `--- Midband Reference (0 dB = ${refDb.toFixed(1)} dBFS, auto-scaled)`
+        : '--- Source Reference (Flat 0dB)',
+      50, 25
+    );
 
     // Draw recorded curve
     if (this.recordedCurve.length > 1) {
@@ -874,8 +1048,9 @@ export class SpeakerTestAnalyzer {
       ctx.shadowBlur  = 4;
       ctx.beginPath();
       this.recordedCurve.forEach((pt, i) => {
+        const val = plotMode === 'relative' ? (pt.recDb - refDb) : pt.diffDb;
         const x = freqToX(pt.freq);
-        const y = dbToY(Math.max(minDb, Math.min(maxDb, pt.diffDb)));
+        const y = dbToY(Math.max(minDb, Math.min(maxDb, val)));
         if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
       });
       ctx.stroke();
@@ -902,8 +1077,9 @@ export class SpeakerTestAnalyzer {
     // Live dot marker at current frequency
     if (this.isPlaying && typeof this.currentFreq === 'number' &&
         this.currentFreq >= 20 && this.currentFreq <= 20000) {
+      const liveVal = plotMode === 'relative' ? (this.metrics.recLevel - refDb) : this.metrics.diffDb;
       const curX = freqToX(this.currentFreq);
-      const curY = dbToY(Math.max(minDb, Math.min(maxDb, this.metrics.diffDb)));
+      const curY = dbToY(Math.max(minDb, Math.min(maxDb, liveVal)));
 
       ctx.fillStyle = '#ffaa00';
       ctx.beginPath();

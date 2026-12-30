@@ -1134,6 +1134,20 @@
           </div>
         </div>
 
+        <!-- Automatic Sweep Diagnostic & Inference Report -->
+        <div id="spk-inference-card" class="card" style="margin-bottom: 20px; border-left: 4px solid var(--accent-green-bright);">
+          <div class="card-header" style="flex-wrap: wrap; gap: 8px;">
+            <div>
+              <span class="card-title" style="color: var(--accent-green-bright);">Automatic Sweep Inference &amp; Acoustic Diagnostics</span>
+              <div style="font-size: 0.75rem; color: var(--text-muted);">Detects roll-off points, peaks, breakup resonances, dips, and room/crossover issues right after every sweep</div>
+            </div>
+            <span id="spk-inf-rating" class="card-badge badge-calibrated">WAITING FOR SWEEP</span>
+          </div>
+          <div id="spk-inf-body" style="font-size: 0.82rem; color: var(--text-muted); line-height: 1.55;">
+            Click <strong>🚀 Run Sweep</strong> above to automatically analyze your driver's usable frequency range, roll-off points (<code>−3 dB</code> / <code>−6 dB</code>), and problem frequency areas.
+          </div>
+        </div>
+
         <!-- Advanced Acoustic Diagnostics: Impulse Response, CSD Waterfall & Rub/Buzz -->
         <div class="grid-2" style="margin-bottom: 20px;">
           <!-- Card: Impulse Response & Time Gating -->

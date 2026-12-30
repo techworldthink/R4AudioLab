@@ -1529,6 +1529,7 @@ class R4AudioLabApp {
           await this.speakerTest.runSweep(startF, endF, dur);
           btnRunSweep.textContent = '🚀 Run Sweep';
           btnRunSweep.style.backgroundColor = 'var(--accent-blue)';
+          this.renderSweepInference();
         }
       });
     }
@@ -1546,7 +1547,13 @@ class R4AudioLabApp {
     // Clear Curve
     if (btnClearCurve) {
       btnClearCurve.addEventListener('click', () => {
-        if (this.speakerTest) this.speakerTest.clearCurve();
+        if (this.speakerTest) {
+          this.speakerTest.clearCurve();
+          const rating = document.getElementById('spk-inf-rating');
+          const body = document.getElementById('spk-inf-body');
+          if (rating) { rating.className = 'card-badge badge-calibrated'; rating.textContent = 'WAITING FOR SWEEP'; }
+          if (body) body.innerHTML = 'Click <strong>🚀 Run Sweep</strong> above to automatically analyze your driver\'s usable frequency range, roll-off points (<code>−3 dB</code> / <code>−6 dB</code>), and problem frequency areas.';
+        }
       });
     }
 
@@ -3128,6 +3135,79 @@ class R4AudioLabApp {
         timeEl.textContent = `${fmt(cur)} / ${fmt(dur)}`;
       }
     }
+  }
+
+  renderSweepInference() {
+    if (!this.speakerTest) return;
+    const ratingEl = document.getElementById('spk-inf-rating');
+    const bodyEl = document.getElementById('spk-inf-body');
+    if (!ratingEl || !bodyEl) return;
+
+    const res = this.speakerTest.analyzeSweepCurve();
+    if (!res.ok) {
+      ratingEl.className = 'card-badge badge-warning';
+      ratingEl.textContent = 'NO SIGNAL';
+      bodyEl.innerHTML = `<div style="color: var(--accent-amber);">⚠ ${res.message}</div>`;
+      return;
+    }
+
+    ratingEl.className = res.rating === 'EXCELLENT' || res.rating === 'GOOD'
+      ? 'card-badge badge-calibrated'
+      : (res.rating === 'UNEVEN' ? 'card-badge badge-warning' : 'card-badge badge-estimated');
+    ratingEl.textContent = `${res.rating} (±${res.flatnessDb} dB)`;
+
+    const modeNote = res.mode === 'simulation'
+      ? '<span style="color:var(--accent-amber);">[SIMULATED]</span>'
+      : '<span style="color:var(--accent-green-bright);">[REAL MIC]</span>';
+
+    const bandsHtml = res.bands.map(b => {
+      const sign = b.avgDb > 0 ? '+' : '';
+      return `
+        <div style="background: rgba(0,0,0,0.22); border: 1px solid var(--border-color); border-radius: 5px; padding: 7px 9px;">
+          <div style="font-size: 0.72rem; color: var(--text-muted);">${b.name} (${b.range})</div>
+          <div style="display: flex; justify-content: space-between; align-items: baseline; margin-top: 2px;">
+            <strong class="mono" style="color: ${b.color}; font-size: 0.92rem;">${sign}${b.avgDb} dB</strong>
+            <span style="font-size: 0.65rem; font-weight: 700; color: ${b.color};">${b.status}</span>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    const issuesHtml = res.issues.length === 0
+      ? `<div style="color: var(--accent-green-bright); margin-top: 8px;">✓ No major peaks or dips detected — response is well balanced across the swept range.</div>`
+      : `<div style="margin-top: 10px; display: flex; flex-direction: column; gap: 6px;">` +
+        res.issues.map(it => {
+          const isPeak = it.kind === 'peak';
+          const col = isPeak ? 'var(--accent-amber)' : 'var(--accent-red)';
+          const sign = it.extremeDb > 0 ? '+' : '';
+          return `
+            <div style="border-left: 3px solid ${col}; padding: 5px 10px; background: rgba(0,0,0,0.18); border-radius: 0 4px 4px 0;">
+              <strong style="color: ${col};">${isPeak ? '▲ PEAK' : '▼ DIP'} at ${it.range}</strong>
+              <span class="mono" style="color: var(--text-main);"> (${sign}${it.extremeDb} dB @ ${it.extremeFreq})</span>
+              <div style="font-size: 0.76rem; color: var(--text-muted);">${it.hint}</div>
+            </div>
+          `;
+        }).join('') +
+        `</div>`;
+
+    const warnBanner = res.lowSignalWarning
+      ? `<div style="margin-bottom: 10px; padding: 7px 10px; border-left: 3px solid var(--accent-amber); background: rgba(210,153,34,0.12); border-radius: 4px; color: var(--accent-amber); font-size: 0.78rem;">⚠ ${res.lowSignalWarning}</div>`
+      : '';
+
+    bodyEl.innerHTML = `
+      ${warnBanner}
+      <div style="display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 10px; font-family: var(--font-mono); font-size: 0.8rem; color: var(--text-main);">
+        <span>${modeNote}</span>
+        <span>Ref Midband: <strong style="color:var(--accent-cyan);">${res.refDb} dBFS</strong></span>
+        <span>−3 dB Range: <strong style="color:var(--accent-green-bright);">${res.b3.lowF} – ${res.b3.highF}</strong></span>
+        <span>−6 dB Range: <strong style="color:var(--accent-amber);">${res.b6.lowF} – ${res.b6.highF}</strong></span>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 8px;">${bandsHtml}</div>
+      ${issuesHtml}
+      <div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 8px;">
+        Note: Uncalibrated laptop/phone mics naturally roll off below ~100 Hz and above ~10–14 kHz, and room reflections can create narrow dips/peaks.
+      </div>
+    `;
   }
 
   updateCalibrationUI() {
