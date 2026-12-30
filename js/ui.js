@@ -109,13 +109,8 @@ class R4AudioLabApp {
     const host = window.location.hostname;
     const isLocal = !host || host === 'localhost' || host === '127.0.0.1' || window.location.protocol === 'file:';
 
-    // Only count once per browser session on the live site (read-only during local dev)
-    const SESSION_FLAG = 'r4_audiolab_visit_counted';
-    let alreadyCounted = false;
-    try { alreadyCounted = sessionStorage.getItem(SESSION_FLAG) === '1'; } catch (e) {}
-
-    const shouldIncrement = !isLocal && !alreadyCounted;
-    const mode = shouldIncrement ? 'hit' : 'get';
+    // Increment on every page load / refresh on the live site (read-only on localhost)
+    const mode = isLocal ? 'get' : 'hit';
 
     // Zero-signup, CORS-enabled public counters (primary: Abacus, fallback: CountAPI revival)
     const endpoints = [
@@ -134,9 +129,6 @@ class R4AudioLabApp {
           el.title = isLocal
             ? 'Live global visit count (read-only on localhost)'
             : 'Total global visits to R4 AudioLab';
-          if (shouldIncrement) {
-            try { sessionStorage.setItem(SESSION_FLAG, '1'); } catch (e) {}
-          }
           return;
         }
       } catch (e) {
